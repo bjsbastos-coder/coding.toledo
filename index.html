@@ -79,6 +79,8 @@ footer p{margin-bottom:6px}
 @media(max-width:800px){.hero-grid{grid-template-columns:1fr}.tabs{grid-template-columns:repeat(2,1fr)}.how-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.container{width:min(100% - 24px,1100px)}.nav{min-height:78px}.filters,.form-grid,.form-grid.two{grid-template-columns:1fr}.tab{padding:10px;font-size:.85rem;min-height:56px}}
 </style>
+<script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
 
@@ -235,7 +237,7 @@ footer p{margin-bottom:6px}
 <footer>
   <div class="container">
     <p><b>CODING TOLEDO</b> · Toledo, Cascavel, Marechal Cândido Rondon, Palotina, Assis Chateaubriand, Maripá e Quatro Pontes (PR)</p>
-    <p>WhatsApp: <a href="https://wa.me/5545998496383" target="_blank" rel="noopener">(45) 99849-6383</a> · Instagram: <a href="https://instagram.com/coding.toledo" target="_blank" rel="noopener">@coding.toledo</a></p>
+    <p>WhatsApp: <a id="footerWhatsApp" href="https://wa.me/5545998496383" target="_blank" rel="noopener">(45) 99849-6383</a> · Instagram: <a href="https://instagram.com/coding.toledo" target="_blank" rel="noopener">@coding.toledo</a></p>
     <p>A disponibilidade depende do veículo, ano, módulos e equipamento instalado.</p>
   </div>
 </footer>
@@ -244,11 +246,32 @@ footer p{margin-bottom:6px}
 
 <script>
 const WHATSAPP="5545998496383";
-const link=m=>`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(m)}`;
+/* Origem da visita (utm_source/utm_content no link, ou o site de onde a pessoa veio), guardada na primeira página aberta */
+const ORIGEM=(()=>{
+  const k="ct_origem";
+  try{const s=sessionStorage.getItem(k);if(s)return s}catch(e){}
+  const p=new URLSearchParams(location.search);
+  const limpa=v=>(v||"").replace(/[^\p{L}\p{N} _.-]/gu,"").slice(0,40);
+  const nomes={instagram:"Instagram",ig:"Instagram",anuncio:"Anúncio",ads:"Anúncio",meta:"Anúncio",facebook:"Facebook",fb:"Facebook",google:"Google",whatsapp:"WhatsApp"};
+  let o;
+  const src=limpa(p.get("utm_source")||p.get("origem")).toLowerCase();
+  if(src){o=nomes[src]||src;const det=limpa(p.get("utm_content")||p.get("utm_campaign"));if(det)o+=" · "+det}
+  else{const r=document.referrer;
+    if(/instagram\.com/i.test(r))o="Instagram";
+    else if(/facebook\.com|fb\.com/i.test(r))o="Facebook";
+    else if(/google\./i.test(r))o="Google";
+    else if(r&&!r.includes(location.hostname))o="Outro site";
+    else o="Acesso direto";}
+  try{sessionStorage.setItem(k,o)}catch(e){}
+  return o;
+})();
+/* Cada botão passa por /contato/<botão>, que conta o clique nas visitas do site e abre o WhatsApp */
+const link=(m,botao="site")=>`/contato/${botao}#${encodeURIComponent(m+"\n\n(Origem: "+ORIGEM+")")}`;
 const collator=new Intl.Collator("pt-BR",{sensitivity:"base",numeric:true});
 const sortAZ=a=>[...a].sort((x,y)=>collator.compare(x,y));
 const UNSURE="Não sei informar";
-document.getElementById("floatWhatsApp").href=link("Olá! Vim pelo site da Coding Toledo e gostaria de informações e orçamento.");
+document.getElementById("floatWhatsApp").href=link("Olá! Vim pelo site da Coding Toledo e gostaria de informações e orçamento.","botao-flutuante");
+document.getElementById("footerWhatsApp").href=link("Olá! Vim pelo site da Coding Toledo e gostaria de informações e orçamento.","rodape");
 
 /* Abas */
 const tabs=[...document.querySelectorAll(".tab")],panels=[...document.querySelectorAll(".panel")];
@@ -646,7 +669,7 @@ document.getElementById("codingSend").addEventListener("click",()=>{
    sel.length?sel.join("\n"):"- Quero saber o que é possível no meu veículo.","",
    "Gostaria de confirmar compatibilidade e orçamento.",
    "Meu endereço fica no perímetro urbano de Toledo? (informar)"].join("\n");
-  window.open(link(msg),"_blank","noopener");
+  window.open(link(msg,"personalizacao"),"_blank","noopener");
 });
 
 function bindForm(c){
@@ -658,12 +681,12 @@ function bindForm(c){
      `Serviço: ${document.getElementById(c.s).value}`,"",
      "Gostaria de confirmar compatibilidade e orçamento.",
      "Meu endereço fica no perímetro urbano de Toledo? (informar)"].join("\n");
-    window.open(link(msg),"_blank","noopener");
+    window.open(link(msg,c.botao),"_blank","noopener");
   });
 }
-bindForm({btn:"dieselSend",v:"dieselVehicle",ver:"dieselVersion",y:"dieselYear",c:"dieselCity",s:"dieselService",area:"Linha Diesel & Oficina"});
-bindForm({btn:"evSend",v:"evVehicle",ver:"evVersion",y:"evYear",c:"evCity",s:"evService",area:"Híbridos & Elétricos"});
-bindForm({btn:"preSend",v:"preVehicle",ver:"preVersion",y:"preYear",c:"preCity",s:"preService",area:"Diagnóstico & Pré-compra"});
+bindForm({btn:"dieselSend",v:"dieselVehicle",ver:"dieselVersion",y:"dieselYear",c:"dieselCity",s:"dieselService",area:"Linha Diesel & Oficina",botao:"diesel"});
+bindForm({btn:"evSend",v:"evVehicle",ver:"evVersion",y:"evYear",c:"evCity",s:"evService",area:"Híbridos & Elétricos",botao:"hibridos"});
+bindForm({btn:"preSend",v:"preVehicle",ver:"preVersion",y:"preYear",c:"preCity",s:"preService",area:"Diagnóstico & Pré-compra",botao:"pre-compra"});
 </script>
 </body>
 </html>

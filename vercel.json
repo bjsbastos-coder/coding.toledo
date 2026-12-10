@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/contato/:botao", "destination": "/contato.html" }
+  ]
+}

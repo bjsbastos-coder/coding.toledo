@@ -148,7 +148,7 @@ footer p{margin-bottom:6px}
       <article class="card"><h3>Freio eletrônico (EPB)</h3><p>Recuo de pinça e calibração.</p><span class="badge confirm">A confirmar</span></article>
       <article class="card"><h3>Bateria (BMS)</h3><p>Registro após troca.</p><span class="badge confirm">A confirmar</span></article>
       <article class="card"><h3>TPMS, TBI e câmbio</h3><p>Aprendizados e adaptações.</p><span class="badge confirm">A confirmar</span></article>
-      <article class="card"><h3>PROXI Fiat/Jeep</h3><p>Depende de teste no veículo.</p><span class="badge no">Não confirmada</span></article>
+      <article class="card"><h3>Ford (FORScan)</h3><p>Serviços e módulos após teste no veículo.</p><span class="badge confirm">A confirmar</span></article>
     </div>
     <div class="notice">Procedimentos sujeitos à compatibilidade do veículo. Valor sob consulta.</div>
 
@@ -164,7 +164,7 @@ footer p{margin-bottom:6px}
         <div><label for="dieselService">Serviço</label>
           <select id="dieselService" class="sort-me">
             <option>Bateria (BMS)</option><option>Freio eletrônico (EPB)</option><option>Regeneração de DPF</option>
-            <option>PROXI Fiat/Jeep</option><option>TBI / câmbio</option><option>TPMS</option><option>Outro</option>
+            <option>Ford (FORScan)</option><option>TBI / câmbio</option><option>TPMS</option><option>Outro</option>
           </select></div>
         <div><label>&nbsp;</label><button class="button" id="dieselSend" type="button" style="width:100%">WhatsApp</button></div>
       </div>
@@ -330,6 +330,11 @@ const DESC={
  "Modo Off-Road na multimídia":"Libera a tela Off-Road na central multimídia (VW Play / Discover compatíveis), exibindo bússola, ângulo de esterço das rodas, altitude e temperaturas de óleo e arrefecimento.",
  "Modo Sport+ / resposta esportiva":"Libera o modo de condução Sport+ e ajustes mais diretos de resposta do câmbio/acelerador em modelos BMW compatíveis.",
  "Pisca conforto":"Permite ajustar quantas vezes a seta pisca ao dar apenas um toque rápido na alavanca (padrão de fábrica é 3 vezes; ajustável entre 1 e 5 piscadas conforme o módulo).",
+ "Programação de chave (PATS)":"Cadastro de chave reserva ou substituta no sistema antifurto PATS da Ford. Exige duas chaves já programadas ou acesso ao módulo e depende do modelo. Passa por verificação antes.",
+ "Regeneração de DPF":"Regeneração manual do filtro de partículas em picapes Ford diesel equipadas com o filtro. Só em versões recentes com o sistema.",
+ "Reset de crash flag":"Apaga o registro de colisão gravado nos módulos de airbag e de carroceria depois de reparo. Função experimental no FORScan, avaliada caso a caso.",
+ "Reset do monitor de bateria (BMS)":"Registra uma bateria nova no módulo de gerenciamento de carga, para o alternador carregar corretamente. Não existe em todos os modelos.",
+ "Sangria do ABS":"Aciona a bomba do ABS durante a sangria do freio, para retirar o ar do módulo hidráulico após troca de peças ou do fluido.",
  "PROXI":"Procedimento de alinhamento eletrônico da rede CAN do veículo para reconhecer módulos substituídos ou corrigir hodômetro piscando no painel. Depende de teste no carro.",
  "Rebatimento de retrovisores ao travar":"Recolhe os retrovisores externos automaticamente ao travar o carro pela chave (sem precisar segurar o botão) e abre ao destravar ou ligar a ignição. Exige rebatimento elétrico de fábrica.",
  "Rebatimento / Tilt Down":"Ajusta o rebatimento elétrico dos retrovisores ao travar ou a inclinação do espelho direito na ré, quando o veículo possui o hardware elétrico compatível.",
@@ -420,46 +425,35 @@ const vehicleData={
    ["Vidros / teto pela chave",C]
   ],
   notice:"Compatibilidade confirmada por veículo (séries F, G e U). Modelos mais recentes (série G/U) possuem módulos com proteção avançada, verificados na triagem."},
- "Fiat":{models:{
-  "Argo":[["1.0 Firefly",2020,2026],["1.3 Firefly",2018,2026],["1.8 E.torQ",2017,2022],["Drive",2017,2026],["HGT",2018,2026],["Precision",2018,2026],["Trekking",2019,2026]],
-  "Cronos":[["1.3 Firefly",2018,2026],["1.8 E.torQ",2018,2022],["Drive",2018,2026],["Precision",2018,2026],["S-Design",2020,2026]],
-  "Fastback":[["Abarth",2023,2026],["Audace",2023,2026],["Impetus",2023,2026],["Limited Edition",2023,2026]],
-  "Mobi":[["Drive",2017,2026],["Like",2016,2026],["Trekking",2019,2026],["Way",2016,2022]],
-  "Pulse":[["Abarth",2023,2026],["Audace",2022,2026],["Drive",2022,2026],["Impetus",2022,2026]],
-  "Strada":[["Cabine Dupla",2010,2020],["Cabine Plus",2020,2026],["Cabine Simples",2010,2026],["Endurance",2020,2026],["Freedom",2020,2026],["Ranch",2021,2026],["Volcano",2020,2026],["Working",2010,2026]],
-  "Toro":[["Diesel",2016,2026],["Endurance",2016,2026],["Flex",2016,2026],["Freedom",2016,2026],["Ranch",2021,2026],["Ultra",2021,2026],["Volcano",2016,2026]]},
-  items:[
-   ["Aviso sonoro de alarme (bipe)",C,2016],
-   ["Aviso sonoro do cinto",N],
-   ["Câmera, sensores ou neblina",N,2016],
-   ["DRL / iluminação",C,2016],
-   ["Drop-out de DRL na seta",C,2016],
-   ["Luz de curva (Cornering)",C,2016],
-   ["Medida de pneus/rodas",N,2016],
-   ["PROXI",N,2016],
-   ["Rebatimento / Tilt Down",C,2016],
-   ["Travamento automático",C,2016]
-  ],
-  notice:"Compatibilidade confirmada por veículo. Modelos 2018+ possuem bloqueio Security Gateway (SGW) e podem exigir acesso de segurança específico."},
- "Jeep":{models:{
-  "Commander":[["Blackhawk",2023,2026],["Diesel",2022,2026],["Flex",2022,2026],["Limited",2022,2026],["Overland",2022,2026]],
-  "Compass":[["4xe",2022,2026],["Diesel",2016,2026],["Flex",2016,2026],["Limited",2016,2026],["Longitude",2016,2026],["S",2021,2026],["Sport",2016,2026],["Trailhawk",2016,2026]],
-  "Renegade":[["Diesel",2015,2026],["Flex",2015,2026],["Limited",2015,2026],["Longitude",2015,2026],["Moab",2019,2022],["Sport",2015,2026],["Trailhawk",2015,2026]]},
+ "Ford":{models:{
+  "Bronco Sport":[["Badlands",2021,2026],["Big Bend",2021,2026],["Wildtrak",2021,2026]],
+  "Ecosport":[["Freestyle",2012,2022],["SE",2012,2022],["SE Direct",2016,2022],["SEL",2012,2022],["Storm",2018,2022],["Titanium",2012,2022],["XL",2012,2017],["XLS",2012,2017],["XLT",2012,2017]],
+  "Edge":[["SE",2016,2019],["SEL",2016,2019],["ST",2019,2019],["Titanium",2016,2019]],
+  "Fiesta":[["S",2011,2019],["SE",2011,2019],["SE Plus",2011,2019],["SEL",2011,2019],["Titanium",2011,2019],["Titanium Plus",2011,2019]],
+  "Focus":[["S",2009,2019],["SE",2009,2019],["SE Plus",2009,2019],["SEL",2009,2019],["Titanium",2009,2019],["Titanium Plus",2009,2019]],
+  "Fusion":[["2.5 SEL",2013,2020],["Hybrid",2013,2020],["Titanium",2013,2020],["Titanium AWD",2013,2020]],
+  "Ka":[["Freestyle",2018,2021],["SE",2015,2021],["SE Plus",2015,2021],["SEL",2015,2021],["Titanium",2015,2021],["Trail",2019,2021]],
+  "Ka Sedan":[["SE",2015,2021],["SE Plus",2015,2021],["SEL",2015,2021],["Titanium",2015,2021]],
+  "Maverick":[["Lariat",2022,2026],["Tremor",2022,2026]],
+  "Ranger":[["Black",2019,2026],["Limited",2013,2026],["Raptor",2023,2026],["Sport",2019,2026],["Storm",2019,2026],["XL",2013,2026],["XLS",2013,2026],["XLT",2013,2026]]},
   items:[
    ["Aviso sonoro de alarme (bipe)",C],
-   ["Aviso sonoro do cinto",N],
+   ["Aviso sonoro do cinto",C],
+   ["Coming Home / Leaving Home",C],
    ["DRL / iluminação",C],
-   ["Drop-out de DRL na seta",C],
-   ["Habilitação de acessórios",N],
-   ["Luz de curva (Cornering)",C],
-   ["Medida de pneus",N],
-   ["PROXI",N],
-   ["Rebatimento / Tilt Down",C],
-   ["Start/Stop",N,2018],
+   ["Habilitação de acessórios",C],
+   ["Medida de pneus",C],
+   ["Pisca conforto",C],
+   ["Programação de chave (PATS)",C,2013],
+   ["Regeneração de DPF",N,2023],
+   ["Reset de crash flag",N],
+   ["Reset do monitor de bateria (BMS)",C,2012],
+   ["Sangria do ABS",C],
+   ["Start/Stop",N,2014],
    ["Travamento automático",C],
-   ["Vidros / teto pela chave",C]
+   ["Vidros / teto pela chave",N]
   ],
-  notice:"Compatibilidade confirmada por veículo. Modelos 2018+ possuem bloqueio Security Gateway (SGW) e podem exigir acesso de segurança específico."},
+  notice:"Atendimento Ford feito com FORScan (licença estendida). Compatibilidade confirmada por veículo: modelos fabricados no Brasil e na Argentina podem ter menos módulos acessíveis que os equivalentes europeus e americanos."},
  "Volkswagen":{models:{
   "Amarok":[["Comfortline",2011,2026],["Extreme",2018,2026],["Highline",2011,2026],["Trendline",2010,2026],["V6",2018,2026]],
   "CrossFox":[["Padrão",2010,2021]],
@@ -534,8 +528,16 @@ const MODEL_RULES={
   "Q3":{versionExclude:{"Attraction":["Layouts de painel","Temas do Virtual Cockpit"]}},
   "Q5":{versionExclude:{"Attraction":["Layouts de painel","Temas do Virtual Cockpit"]}}
  },
- "Fiat":{
-  "Mobi":{exclude:["Aviso sonoro de alarme (bipe)","Câmera, sensores ou neblina","DRL / iluminação","Drop-out de DRL na seta","Luz de curva (Cornering)","Medida de pneus/rodas","PROXI","Rebatimento / Tilt Down"]}
+ "Ford":{
+  "Bronco Sport":{exclude:["Regeneração de DPF"]},
+  "Ecosport":{exclude:["Regeneração de DPF"]},
+  "Edge":{exclude:["Regeneração de DPF"]},
+  "Fiesta":{exclude:["Regeneração de DPF"]},
+  "Focus":{exclude:["Regeneração de DPF"]},
+  "Fusion":{exclude:["Regeneração de DPF"]},
+  "Ka":{exclude:["Regeneração de DPF","Start/Stop","Vidros / teto pela chave"]},
+  "Ka Sedan":{exclude:["Regeneração de DPF","Start/Stop","Vidros / teto pela chave"]},
+  "Maverick":{exclude:["Regeneração de DPF"]}
  }
 };
 
@@ -559,8 +561,8 @@ function updateBrandNotice(){
     }else if(y>=2020){
       text="Atenção: veículos 2020 a 2023 utilizam proteção SFD. Algumas funções exigem liberação online adicional (custo à parte).";
     }
-  }else if((make.value==="Fiat"||make.value==="Jeep")&&y!==null&&y>=2018){
-    text="Atenção: veículos 2018+ possuem módulo Security Gateway (SGW), podendo exigir acesso de segurança específico. Compatibilidade confirmada no veículo.";
+  }else if(make.value==="Ford"&&y!==null&&y>=2020){
+    text="Atenção: modelos Ford mais recentes podem ter módulos com acesso restrito. Compatibilidade confirmada somente após verificação no veículo.";
   }
   bn.innerHTML=`<div class="notice">${text}</div>`;
 }

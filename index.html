@@ -78,6 +78,15 @@ footer p{margin-bottom:6px}
 @media(max-width:900px){.filters{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:800px){.hero-grid{grid-template-columns:1fr}.tabs{grid-template-columns:repeat(2,1fr)}.how-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.container{width:min(100% - 24px,1100px)}.nav{min-height:78px}.filters,.form-grid,.form-grid.two{grid-template-columns:1fr}.tab{padding:10px;font-size:.85rem;min-height:56px}}
+
+.mapas-banner{display:flex;align-items:center;gap:18px;width:min(1100px,calc(100% - 36px));margin:0 auto 22px;padding:18px 22px;background:#0b0b0c;border:1px solid #2a2a2d;border-left:6px solid #e10600;border-radius:12px;transition:transform .15s}
+.mapas-banner:hover{transform:translateY(-2px)}
+.mapas-banner svg{flex:none;width:54px;height:54px}
+.mapas-banner b{display:block;font:800 clamp(1.5rem,5vw,2.2rem)/1 "Arial Narrow","Roboto Condensed",Impact,sans-serif;font-style:italic;letter-spacing:.04em;text-transform:uppercase;color:#fff}
+.mapas-banner b i{color:#e10600;font-style:inherit}
+.mapas-banner span{display:block;margin-top:6px;color:#b9b9bd;font-size:.95rem}
+.mapas-banner em{margin-left:auto;font-style:normal;font-weight:700;color:#fff;background:#e10600;padding:10px 16px;border-radius:8px;white-space:nowrap}
+@media(max-width:560px){.mapas-banner{flex-wrap:wrap}.mapas-banner em{margin-left:0;width:100%;text-align:center}}
 </style>
 <script>window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -104,6 +113,12 @@ footer p{margin-bottom:6px}
     </aside>
   </div>
 </section>
+
+<a class="mapas-banner" href="mapas.html" aria-label="Mapas de injeção e ignição">
+  <svg viewBox="0 0 54 54" aria-hidden="true"><rect width="54" height="54" rx="8" fill="#e10600"/><path d="M9 40h36M9 40V12" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M13 34c6-2 8-14 14-14s7 8 14 4" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <div><b>Mapas <i>de injeção</i></b><span>Acerto remoto de mapas para injeção programável. Envie o arquivo e receba o mapa revisado.</span></div>
+  <em>Saiba mais</em>
+</a>
 
 <section class="services container" id="servicos">
   <div class="tabs" role="tablist">

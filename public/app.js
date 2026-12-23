@@ -1,0 +1,108 @@
+import { ESSENCIAIS, COMPLETOS } from "./campos.js";
+import { painel } from "./painel.js";
+const tela = document.getElementById("tela"), aviso = document.getElementById("aviso");
+const diz = m => { aviso.textContent = m || ""; aviso.hidden = !m; if (m) scrollTo(0, 0); };
+async function api(rota, corpo) {
+  const ehForm = corpo instanceof FormData;
+  const r = await fetch("/api/" + rota, corpo === undefined ? {} : { method: "POST", body: ehForm ? corpo : JSON.stringify(corpo) });
+  const d = await r.json().catch(() => ({ erro: "Falha no servidor. Tente de novo." }));
+  if (!r.ok) throw new Error(d.erro);
+  return d;
+}
+const campo = (nome, rotulo, extra = 'type="text"') => `<label>${rotulo}<input name="${nome}" ${extra}></label>`;
+function formulario(html, aoEnviar) {
+  tela.innerHTML = html;
+  const f = tela.querySelector("form");
+  f.onsubmit = async e => {
+    e.preventDefault(); diz();
+    const b = f.querySelector("button[type=submit]"); b.disabled = true;
+    try { await aoEnviar(f); } catch (x) { diz(x.message); } finally { b.disabled = false; }
+  };
+}
+const dados = f => Object.fromEntries(new FormData(f));
+const liga = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = () => { diz(); fn(); }; };
+
+function entrar() {
+  formulario(`<h2>Entrar</h2><form>${campo("email","E-mail",'type="email" required autocomplete="email"')}
+  ${campo("senha","Senha",'type="password" required autocomplete="current-password"')}<button type="submit">Entrar</button></form>
+  <button class="link" id="novo">Criar cadastro</button><button class="link" id="esq">Esqueci minha senha</button>`,
+  async f => { await api("entrar", dados(f)); await inicio(); });
+  liga("novo", cadastrar); liga("esq", esqueci);
+}
+function cadastrar() {
+  formulario(`<h2>Criar cadastro</h2><form>${campo("nome","Nome",'required autocomplete="name"')}
+  ${campo("email","E-mail",'type="email" required autocomplete="email"')}${campo("whatsapp","WhatsApp com DDD",'type="tel" required')}
+  ${campo("senha","Senha (8 ou mais caracteres)",'type="password" required minlength="8" autocomplete="new-password"')}
+  <label class="marca"><input type="checkbox" name="aceite" required><span>Concordo que a Coding Toledo guarde meus dados e arquivos para atender meus pedidos e falar comigo. Posso pedir a exclusão.</span></label>
+  <button type="submit">Cadastrar</button></form><button class="link" id="ja">Já tenho cadastro</button>`,
+  async f => { await api("cadastro", dados(f)); entrar(); diz("Enviamos um e-mail para você confirmar o cadastro."); });
+  liga("ja", entrar);
+}
+function esqueci() {
+  formulario(`<h2>Esqueci minha senha</h2><form>${campo("email","E-mail",'type="email" required')}<button type="submit">Enviar link</button></form><button class="link" id="ja">Voltar</button>`,
+  async f => { await api("esqueci", dados(f)); entrar(); diz("Se o e-mail estiver cadastrado, o link chegará em instantes."); });
+  liga("ja", entrar);
+}
+function novaSenha(token) {
+  formulario(`<h2>Nova senha</h2><form>${campo("senha","Nova senha",'type="password" required minlength="8" autocomplete="new-password"')}<button type="submit">Salvar</button></form>`,
+  async f => { await api("redefinir", { token, ...dados(f) }); entrar(); diz("Senha trocada. Entre com a nova senha."); });
+}
+function confirmar(cli) {
+  tela.innerHTML = `<h2>Confirme seu e-mail</h2><p>Enviamos um link para o seu e-mail. O envio de arquivos libera depois da confirmação.</p>
+  <button id="ja">Já confirmei</button><button class="link" id="re">Reenviar o link</button><button class="link" id="sai">Sair</button>`;
+  liga("ja", inicio); liga("sai", sair);
+  liga("re", async () => { try { await api("reenviar", {}); diz("Link reenviado."); } catch (x) { diz(x.message); } });
+}
+async function sair() { await api("sair", {}); entrar(); }
+function pedido(cli) {
+  const lista = l => l.map(([k, r]) => campo(k, r)).join("");
+  formulario(`<h2>Calibração FuelTech: dados do carro</h2><p class="nota">Se não souber algum dado, escreva "não sei".</p><form novalidate>
+  <label>Serviço<select name="servico"><option value="">Escolha</option><option value="zero">Mapa do zero</option><option value="correcao">Correção com log</option></select></label>
+  ${lista(ESSENCIAIS)}
+  <label>Aspiração<select name="aspiracao"><option value="">Escolha</option><option value="aspirado">Aspirado</option><option value="turbo">Turbo</option><option value="compressor">Compressor</option></select></label>
+  <div id="pressao" hidden>${campo("pressao","Pressão desejada (bar)")}</div>
+  <h3>Arquivos</h3><label>Mapa (.ftm)<input type="file" name="mapa" accept=".ftm"></label>
+  <label>Log (.csv)<input type="file" name="log" accept=".csv"></label>
+  <div id="completos"><h3>Sem mapa? Complete também</h3>${lista(COMPLETOS)}</div>
+  <button type="submit">Enviar</button></form><button class="link" id="volta">Voltar</button><button class="link" id="sai">Sair</button>`,
+  async f => {
+    const r = await api("pedido", new FormData(f));
+    tela.innerHTML = `<h2>Recebido!</h2><p>Seu pedido nº ${r.id} chegou. Vamos analisar e, se faltar algo, avisamos você.</p><button id="outro">Enviar outro</button>`;
+    liga("outro", () => pedido(cli)); diz();
+  });
+  const f = tela.querySelector("form");
+  f.aspiracao.onchange = () => document.getElementById("pressao").hidden = !["turbo","compressor"].includes(f.aspiracao.value);
+  f.mapa.onchange = () => document.getElementById("completos").hidden = f.mapa.files.length > 0;
+  liga("sai", sair); liga("volta", () => { guardaArea(); menu(cli); });
+}
+const area = () => { try { return localStorage.getItem("area"); } catch { return null; } };
+const guardaArea = a => { try { a ? localStorage.setItem("area", a) : localStorage.removeItem("area"); } catch {} };
+function menu(cli) {
+  tela.innerHTML = `<h2>Olá! O que você quer fazer?</h2><button id="cal">Calibração FuelTech</button><button id="lan">Launcher multimídia</button><button class="link" id="sai">Sair</button>`;
+  liga("cal", () => { guardaArea("calibracao"); pedido(cli); }); liga("lan", () => { guardaArea("launcher"); launcher(cli); }); liga("sai", sair);
+}
+function launcher(cli) {
+  formulario(`<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
+  <h3>1. Baixe o Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
+  <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
+  <h3>2. Conte sobre o seu carro</h3><form>${campo("multimidia","Marca e modelo da multimídia",'required')}
+  ${campo("android","Versão do Android",'required')}${campo("carro","Carro e ano",'required')}<button type="submit">Tenho interesse</button></form>
+  <button class="link" id="volta">Voltar</button>`,
+  async f => { await api("launcher", dados(f)); f.reset(); diz("Recebido! Vamos falar com você pelo WhatsApp."); });
+  liga("volta", () => { guardaArea(); menu(cli); });
+}
+async function inicio() {
+  diz();
+  const { cliente } = await api("eu");
+  if (!cliente) return entrar();
+  if (cliente.dono) return painel(tela, api, sair).catch(x => diz(x.message));
+  if (!cliente.confirmado) return confirmar(cliente);
+  ({ calibracao: pedido, launcher }[area()] || menu)(cliente);
+}
+const q = new URLSearchParams(location.search);
+if (q.get("area")) guardaArea(q.get("area"));
+const tc = q.get("confirmar"), ts = q.get("senha");
+if (tc || ts || q.get("area")) history.replaceState(null, "", "/conta");
+if (ts) novaSenha(ts);
+else if (tc) api("confirmar", { token: tc }).then(async () => { await inicio(); diz("E-mail confirmado."); }, async x => { await inicio(); diz(x.message); });
+else inicio();

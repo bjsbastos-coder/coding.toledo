@@ -1,5 +1,5 @@
 {
-  "rewrites": [
-    { "source": "/contato/:botao", "destination": "/contato.html" }
+  "redirects": [
+    { "source": "/:caminho*", "destination": "https://codingtoledo.com.br/:caminho*", "permanent": false }
   ]
 }

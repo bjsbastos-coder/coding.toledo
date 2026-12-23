@@ -1,0 +1,16 @@
+{
+  "name": "coding-toledo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "codingtoledo.com.br", "custom_domain": true },
+    { "pattern": "www.codingtoledo.com.br", "custom_domain": true }
+  ],
+  "assets": { "directory": "public", "binding": "ASSETS" },
+  "d1_databases": [{ "binding": "DB", "database_name": "coding-toledo", "database_id": "30d5b379-02e6-4922-8048-4f4ab3675ac5" }],
+  "r2_buckets": [{ "binding": "ARQUIVOS", "bucket_name": "coding-toledo-arquivos" }],
+  "send_email": [{ "name": "EMAIL" }],
+  "observability": { "enabled": true },
+  "vars": { "AVISO_EMAIL": "coding.toledo@gmail.com", "ADMIN_EMAIL": "coding.toledo@gmail.com", "REMETENTE": "nao-responda@codingtoledo.com.br", "MODO_TESTE": "0" }
+}

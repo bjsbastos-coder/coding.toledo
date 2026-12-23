@@ -1,5 +1,6 @@
 {
   "redirects": [
-    { "source": "/:caminho*", "destination": "https://codingtoledo.com.br/:caminho*", "permanent": false }
+    { "source": "/", "destination": "https://codingtoledo.com.br/", "permanent": false },
+    { "source": "/:caminho(.*)", "destination": "https://codingtoledo.com.br/:caminho", "permanent": false }
   ]
 }

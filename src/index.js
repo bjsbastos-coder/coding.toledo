@@ -124,6 +124,13 @@ async function admin(req, env, url, rota) {
     const { results } = await env.DB.prepare("SELECT p.id,p.dados,p.mapa,p.log,p.criado,c.nome,c.email,c.whatsapp FROM pedidos p JOIN clientes c ON c.id=p.cliente ORDER BY p.id DESC LIMIT 100").all();
     return json({ pedidos: results.map(p => ({ ...p, dados: JSON.parse(p.dados), mapa: !!p.mapa, log: !!p.log })) });
   }
+  if (rota === "admin/clientes") {
+    const clientes = (await env.DB.prepare("SELECT id,nome,email,whatsapp FROM clientes WHERE confirmado=1 AND email<>? ORDER BY id DESC LIMIT 200").bind(env.ADMIN_EMAIL).all()).results;
+    const carros = (await env.DB.prepare("SELECT cliente,multimidia,android,carro FROM launcher ORDER BY id DESC LIMIT 500").all()).results;
+    const libs = (await env.DB.prepare("SELECT id,cliente,nome FROM liberacoes ORDER BY id DESC LIMIT 500").all()).results;
+    return json({ clientes: clientes.map(c => ({ ...c, carros: carros.filter(x => x.cliente === c.id), arquivos: libs.filter(x => x.cliente === c.id) }))
+      .sort((a, b) => Number(b.carros.length > 0) - Number(a.carros.length > 0)) });
+  }
   if (rota === "admin/launcher") {
     const { results } = await env.DB.prepare("SELECT l.id,l.multimidia,l.android,l.carro,c.nome,c.email,c.whatsapp FROM launcher l JOIN clientes c ON c.id=l.cliente ORDER BY l.id DESC LIMIT 100").all();
     return json({ pedidos: results });
@@ -162,29 +169,30 @@ async function launcher(b, env, cli) {
   return json({ ok: true, id });
 }
 
-// Arquivos que o cliente logado pode baixar. Só estas chaves do bucket saem por aqui.
-const DOWNLOADS = {
-  launcher: { chave: "CodingToledoLauncher.apk", arquivo: "CodingToledoLauncher.apk", nome: "Coding Toledo Launcher" },
-  diagnostico: { chave: "apps/DiagnosticoCT.apk", arquivo: "DiagnosticoCT.apk", nome: "Diagnóstico CT" },
-};
+// O Diagnóstico CT é para todo cliente confirmado; o launcher, só o que o dono liberar para cada um.
+const PADRAO = "CodingToledoLauncher.apk", DIAGNOSTICO = "apps/DiagnosticoCT.apk";
 
 async function baixar(req, env, id) {
   const c = await quem(req, env);
   if (!c) return erro("Entre na sua conta.", 401);
   if (!c.confirmado) return erro("Confirme seu e-mail antes de baixar.", 403);
   if (!id) {
-    const lista = await Promise.all(Object.entries(DOWNLOADS).map(async ([id, d]) => {
-      const o = await env.ARQUIVOS.head(d.chave);
-      return o && { id, nome: d.nome, tamanho: o.size };
-    }));
-    return json({ arquivos: lista.filter(Boolean) });
+    const libs = (await env.DB.prepare("SELECT id,nome,chave FROM liberacoes WHERE cliente=? ORDER BY id DESC").bind(c.id).all()).results;
+    const lista = await Promise.all([...libs.map(l => ({ id: "l" + l.id, nome: l.nome, chave: l.chave })), { id: "diagnostico", nome: "Diagnóstico CT", chave: DIAGNOSTICO }]
+      .map(async d => { const o = await env.ARQUIVOS.head(d.chave); return o && { id: d.id, nome: d.nome, tamanho: o.size }; }));
+    return json({ arquivos: lista.filter(Boolean), liberado: libs.length > 0 });
   }
-  if (!Object.hasOwn(DOWNLOADS, id)) return erro("Não encontrado.", 404);
-  const d = DOWNLOADS[id];
-  const obj = await env.ARQUIVOS.get(d.chave);
+  let chave = DIAGNOSTICO, arquivo = "DiagnosticoCT.apk";
+  if (id !== "diagnostico") {
+    // A liberação precisa ser do próprio cliente: o número sozinho não dá acesso.
+    const l = /^l\d+$/.test(id) && await env.DB.prepare("SELECT nome,chave FROM liberacoes WHERE id=? AND cliente=?").bind(+id.slice(1), c.id).first();
+    if (!l) return erro("Não encontrado.", 404);
+    ({ chave, nome: arquivo } = l);
+  }
+  const obj = await env.ARQUIVOS.get(chave);
   if (!obj) return erro("Aplicativo ainda não disponível.", 404);
   return new Response(obj.body, { headers: { "Content-Type": "application/vnd.android.package-archive", "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="${d.arquivo}"` } });
+    "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="${arquivo}"` } });
 }
 
 // Mesmo contrato do projeto diagnostico-ct na Vercel: o aplicativo só muda de endereço.
@@ -217,6 +225,30 @@ async function api(req, env, url) {
   if (req.headers.get("Origin") !== url.origin) return erro("Origem não permitida.", 403);
   const ip = req.headers.get("CF-Connecting-IP") || "local";
 
+  if (rota === "admin/liberar") {
+    if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
+    if (+req.headers.get("Content-Length") > 60 * 1024 * 1024) return erro("Arquivo grande demais.", 413);
+    const f = await req.formData(), a = f.get("arquivo");
+    const cli = await env.DB.prepare("SELECT id FROM clientes WHERE id=? AND confirmado=1").bind(+f.get("cliente")).first();
+    if (!cli) return erro("Cliente não encontrado.", 404);
+    let chave = PADRAO, nome = PADRAO;
+    if (a && typeof a !== "string" && a.size) {
+      if (!a.name.toLowerCase().endsWith(".apk") || (await a.slice(0, 2).text()) !== "PK") return erro("Escolha um arquivo .apk.");
+      nome = a.name.replace(/[^\w.-]/g, "_").slice(-80);
+      chave = `clientes/${cli.id}/${aleatorio().slice(0, 16)}.apk`;
+      await env.ARQUIVOS.put(chave, a.stream());
+    } else if (!(await env.ARQUIVOS.head(PADRAO))) return erro("O launcher padrão não está no armazenamento.", 404);
+    await env.DB.prepare("INSERT INTO liberacoes(cliente,nome,chave,criado) VALUES(?,?,?,?)").bind(cli.id, nome, chave, agora()).run();
+    return json({ ok: true });
+  }
+  if (rota === "admin/retirar") {
+    if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
+    const { id } = await req.json().catch(() => ({}));
+    const l = await env.DB.prepare("DELETE FROM liberacoes WHERE id=? RETURNING chave").bind(+id).first();
+    if (!l) return erro("Liberação não encontrada.", 404);
+    if (l.chave.startsWith("clientes/")) await env.ARQUIVOS.delete(l.chave);
+    return json({ ok: true });
+  }
   if (rota === "admin/apk") {
     if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
     if (+req.headers.get("Content-Length") > 60 * 1024 * 1024) return erro("Arquivo grande demais.", 413);

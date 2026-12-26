@@ -124,6 +124,10 @@ async function admin(req, env, url, rota) {
     const { results } = await env.DB.prepare("SELECT p.id,p.dados,p.mapa,p.log,p.criado,c.nome,c.email,c.whatsapp FROM pedidos p JOIN clientes c ON c.id=p.cliente ORDER BY p.id DESC LIMIT 100").all();
     return json({ pedidos: results.map(p => ({ ...p, dados: JSON.parse(p.dados), mapa: !!p.mapa, log: !!p.log })) });
   }
+  if (rota === "admin/versao-atual") {
+    const o = await env.ARQUIVOS.head("CodingToledoLauncher.apk");
+    return json({ versao: o?.customMetadata?.versao || "" });
+  }
   if (rota === "admin/launcher") {
     const { results } = await env.DB.prepare("SELECT l.id,l.multimidia,l.android,l.carro,c.nome,c.email,c.whatsapp FROM launcher l JOIN clientes c ON c.id=l.cliente ORDER BY l.id DESC LIMIT 100").all();
     return json({ pedidos: results });
@@ -234,9 +238,55 @@ async function relatorios(req, env, url, rota) {
     { headers: { ...seguro, "Content-Type": "text/html; charset=utf-8" } });
 }
 
+// Login e atualização do launcher instalado na multimídia. Não é navegador: não manda Origin nem cookie.
+const APK_LAUNCHER = "CodingToledoLauncher.apk";
+const naoLauncher = (erroTxt, status) => json({ ok: false, erro: erroTxt }, status);
+async function doToken(env, t, tipo) {
+  if (!t) return null;
+  return env.DB.prepare("SELECT c.id,c.confirmado FROM tokens t JOIN clientes c ON c.id=t.cliente WHERE t.hash=? AND t.tipo=? AND t.expira>?")
+    .bind(await sha(t), tipo, agora()).first();
+}
+const bearer = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get("Authorization") || "")?.[1];
+
+async function apiLauncher(req, env, url, rota) {
+  if (rota === "launcher/login") {
+    if (req.method !== "POST") return naoLauncher("metodo", 405);
+    const b = await req.json().catch(() => null);
+    const email = texto(b?.usuario, 120).toLowerCase(), senha = String(b?.senha ?? "");
+    if (!email || !senha || senha.length > 200) return naoLauncher("Informe usuário e senha.", 401);
+    const ip = req.headers.get("CF-Connecting-IP") || "local";
+    if (await bloqueado(env, `lan-login:${ip}:${email}`)) return naoLauncher("Muitas tentativas. Aguarde 15 minutos.", 429);
+    const c = await env.DB.prepare("SELECT id,senha,confirmado FROM clientes WHERE email=?").bind(email).first();
+    if (!c || !(await senhaConfere(senha, c.senha))) return naoLauncher("Usuário ou senha incorretos.", 401);
+    if (!c.confirmado) return naoLauncher("Confirme seu e-mail antes de entrar.", 401);
+    // Vale por 1 ano; trocar a senha no site derruba o token.
+    return json({ ok: true, token: await criarToken(env, c.id, "launcher", 365 * 86400) });
+  }
+  if (req.method !== "GET") return naoLauncher("metodo", 405);
+  if (rota === "launcher/versao") {
+    const c = await doToken(env, bearer(req), "launcher");
+    if (!c?.confirmado) return naoLauncher("Token inválido ou expirado.", 401);
+    const o = await env.ARQUIVOS.head(APK_LAUNCHER);
+    const versao = o?.customMetadata?.versao;
+    if (!versao) return naoLauncher("Versão ainda não publicada.", 404);
+    const t = await criarToken(env, c.id, "baixar", 3600);
+    return json({ ok: true, versao, tamanho: o.size, url: `${url.origin}/api/launcher/apk?t=${t}` });
+  }
+  if (rota === "launcher/apk") {
+    const c = (await doToken(env, url.searchParams.get("t"), "baixar")) || (await doToken(env, bearer(req), "launcher"));
+    if (!c?.confirmado) return naoLauncher("Link inválido ou expirado.", 401);
+    const obj = await env.ARQUIVOS.get(APK_LAUNCHER);
+    if (!obj) return naoLauncher("Arquivo não encontrado.", 404);
+    return new Response(obj.body, { headers: { "Content-Type": "application/vnd.android.package-archive", "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store", "Content-Length": String(obj.size), "Content-Disposition": `attachment; filename="${APK_LAUNCHER}"` } });
+  }
+  return naoLauncher("Não encontrado.", 404);
+}
+
 async function api(req, env, url) {
   const rota = url.pathname.slice(5);
   if (rota === "enviar") return relatorio(req, env);
+  if (rota.startsWith("launcher/")) return apiLauncher(req, env, url, rota);
   if ((rota === "listar" || rota === "ver") && req.method === "GET") return relatorios(req, env, url, rota);
   if (rota === "eu" && req.method === "GET") { const c = await quem(req, env); return json({ cliente: c && { ...c, dono: ehDono(c, env) } }); }
   if (rota === "diagnostico" && req.method === "GET") return baixar(req, env, "diagnostico");
@@ -246,6 +296,23 @@ async function api(req, env, url) {
   if (req.headers.get("Origin") !== url.origin) return erro("Origem não permitida.", 403);
   const ip = req.headers.get("CF-Connecting-IP") || "local";
 
+  if (rota === "admin/launcher-versao") {
+    if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
+    if (+req.headers.get("Content-Length") > 90 * 1024 * 1024) return erro("Arquivo grande demais.", 413);
+    const f = await req.formData(), a = f.get("apk"), versao = texto(f.get("versao"), 20);
+    if (!/^\d+(\.\d+){0,3}$/.test(versao)) return erro("Informe a versão no formato 1.2.0.");
+    let corpo;
+    if (a && typeof a !== "string" && a.size) {
+      if (!a.name.toLowerCase().endsWith(".apk") || (await a.slice(0, 2).text()) !== "PK") return erro("Escolha um arquivo .apk.");
+      corpo = a.stream();
+    } else {
+      // Sem arquivo novo: só marca a versão do que já está guardado.
+      corpo = (await env.ARQUIVOS.get(APK_LAUNCHER))?.body;
+      if (!corpo) return erro("Escolha o arquivo do launcher.", 404);
+    }
+    await env.ARQUIVOS.put(APK_LAUNCHER, corpo, { customMetadata: { versao } });
+    return json({ ok: true });
+  }
   if (rota === "admin/apk") {
     if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
     if (+req.headers.get("Content-Length") > 60 * 1024 * 1024) return erro("Arquivo grande demais.", 413);

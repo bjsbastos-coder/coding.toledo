@@ -43,6 +43,17 @@ export async function painel(tela, api, sair) {
     catch (x) { situacao.textContent = x.message; } finally { enviar.disabled = false; }
   };
   tela.append(form);
+  const atual = (await api("admin/versao-atual")).versao;
+  const lf = el("form"), lv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.2.0", required: true, value: atual }),
+    la = el("input", null, { type: "file", name: "apk", accept: ".apk" }), lb = el("button", "Publicar versão do launcher"), ls = el("p", "", { className: "nota" });
+  lf.append(el("h2", "Launcher: versão"), el("p", atual ? `Versão publicada: ${atual}` : "Nenhuma versão informada ainda.", { className: "nota" }),
+    el("label", "Versão"), lv, el("label", "APK novo (deixe vazio para só marcar a versão do atual)"), la, lb, ls);
+  lf.onsubmit = async e => {
+    e.preventDefault(); lb.disabled = true; ls.textContent = "Enviando…";
+    try { await api("admin/launcher-versao", new FormData(lf)); await painel(tela, api, sair); }
+    catch (x) { ls.textContent = x.message; lb.disabled = false; }
+  };
+  tela.append(lf);
   const atualizar = el("button", "Atualizar"), saida = el("button", "Sair", { className: "link" });
   atualizar.onclick = () => painel(tela, api, sair); saida.onclick = sair;
   tela.append(el("a", "Página de downloads", { href: "/conta?area=downloads", className: "acao" }), atualizar, saida);

@@ -4,7 +4,7 @@ const tela = document.getElementById("tela"), aviso = document.getElementById("a
 const diz = m => { aviso.textContent = m || ""; aviso.hidden = !m; if (m) scrollTo(0, 0); };
 async function api(rota, corpo) {
   const ehForm = corpo instanceof FormData;
-  const r = await fetch("/api/" + rota, corpo === undefined ? {} : { method: "POST", body: ehForm ? corpo : JSON.stringify(corpo) });
+  const r = await fetch("/api/" + rota, corpo === undefined ? { credentials: "same-origin" } : { credentials: "same-origin", method: "POST", body: ehForm ? corpo : JSON.stringify(corpo) });
   const d = await r.json().catch(() => ({ erro: "Falha no servidor. Tente de novo." }));
   if (!r.ok) throw new Error(d.erro);
   return d;

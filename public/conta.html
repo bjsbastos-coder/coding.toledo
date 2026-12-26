@@ -2,4 +2,10 @@
 <title>Sua conta - Coding Toledo</title><link rel="stylesheet" href="estilo.css"></head><body>
 <header><h1>Coding Toledo</h1><p>Sua conta · <a href="/" style="color:inherit">voltar ao início</a></p></header>
 <main><p id="aviso" role="status" hidden></p><div id="tela">Carregando…</div></main>
-<script type="module" src="app.js"></script></body></html>
+<script>
+// Se a página não abrir (navegador muito antigo), mostra o motivo em vez de ficar em "Carregando".
+function falhou(m) { var t = document.getElementById("tela"); if (t && t.textContent.indexOf("Carregando") === 0) t.textContent = "Este navegador não conseguiu abrir a página. " + m + " | " + navigator.userAgent; }
+window.onerror = function (m) { falhou(m); };
+setTimeout(function () { falhou("Demorou demais."); }, 20000);
+</script>
+<script src="conta.js"></script></body></html>

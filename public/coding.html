@@ -252,7 +252,7 @@ const ORIGEM=(()=>{
   const k="ct_origem";
   try{const s=sessionStorage.getItem(k);if(s)return s}catch(e){}
   const p=new URLSearchParams(location.search);
-  const limpa=v=>(v||"").replace(/[^\p{L}\p{N} _.-]/gu,"").slice(0,40);
+  const limpa=v=>(v||"").replace(/[^a-zA-ZÀ-ÿ0-9 _.-]/g,"").slice(0,40);
   const nomes={instagram:"Instagram",ig:"Instagram",anuncio:"Anúncio",ads:"Anúncio",meta:"Anúncio",facebook:"Facebook",fb:"Facebook",google:"Google",whatsapp:"WhatsApp"};
   let o;
   const src=limpa(p.get("utm_source")||p.get("origem")).toLowerCase();

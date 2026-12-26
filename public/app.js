@@ -93,10 +93,10 @@ function launcher(cli) {
   liga("volta", () => { guardaArea(); menu(cli); }); liga("down", () => { guardaArea("downloads"); inicio(); });
 }
 async function downloads() {
-  const { arquivos, liberado } = await api("downloads");
+  const { arquivos } = await api("downloads");
   tela.innerHTML = `<h2>Downloads</h2><p class="alerta">Aplicativos para central multimídia com Android.</p><div id="lista"></div><button class="link" id="volta">Voltar</button><button class="link" id="sai">Sair</button>`;
   const lista = document.getElementById("lista");
-  if (!liberado) lista.append(Object.assign(document.createElement("p"), { textContent: "Seu launcher ainda não foi liberado. Quando o arquivo da sua multimídia estiver pronto, ele aparece aqui." }));
+  if (!arquivos.length) lista.textContent = "Nenhum arquivo disponível no momento.";
   for (const a of arquivos) {
     const link = document.createElement("a");
     link.className = "acao"; link.href = "/api/downloads/" + a.id;

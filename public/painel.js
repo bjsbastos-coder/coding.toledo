@@ -21,31 +21,14 @@ export async function painel(tela, api, sair) {
     for (const [k, v] of Object.entries(p.dados)) lista.append(el("dt", ROTULOS[k] || k), el("dd", VALORES[v] || v));
     caixa.append(lista); tela.append(caixa);
   }
-  const { clientes } = await api("admin/clientes");
-  tela.append(el("h2", `Clientes e liberações (${clientes.length})`));
-  for (const c of clientes) {
+  const interessados = (await api("admin/launcher")).pedidos;
+  tela.append(el("h2", `Interessados no launcher (${interessados.length})`));
+  for (const i of interessados) {
     const caixa = el("details", null, { className: "pedido" });
-    const zap = c.whatsapp.length <= 11 ? "55" + c.whatsapp : c.whatsapp;
-    caixa.append(el("summary", `${c.nome}${c.carros[0] ? " · " + c.carros[0].carro : ""} · ${c.arquivos.length ? "liberado" : "sem arquivo"}`), el("p", c.email),
+    const zap = i.whatsapp.length <= 11 ? "55" + i.whatsapp : i.whatsapp;
+    caixa.append(el("summary", `#${i.id} · ${i.nome} · ${i.carro}`), el("p", `${i.multimidia} · Android ${i.android} · ${i.email}`),
       el("a", "Chamar no WhatsApp", { href: `https://wa.me/${zap}`, target: "_blank", rel: "noopener", className: "acao" }));
-    for (const i of c.carros) caixa.append(el("p", `${i.carro} · ${i.multimidia} · Android ${i.android}`, { className: "nota" }));
-    const situacao = el("p", "", { className: "nota" });
-    const fazer = async (botao, rota, corpo) => {
-      botao.disabled = true; situacao.textContent = "Enviando…";
-      try { await api(rota, corpo); await painel(tela, api, sair); } catch (x) { situacao.textContent = x.message; botao.disabled = false; }
-    };
-    for (const a of c.arquivos) {
-      const tirar = el("button", `Retirar ${a.nome}`, { className: "link" });
-      tirar.onclick = () => confirm(`Retirar ${a.nome} de ${c.nome}?`) && fazer(tirar, "admin/retirar", { id: a.id });
-      caixa.append(tirar);
-    }
-    const form = el("form"), arquivo = el("input", null, { type: "file", name: "arquivo", accept: ".apk", required: true }),
-      mandar = el("button", "Enviar arquivo deste cliente"), padrao = el("button", "Liberar o launcher padrão", { type: "button" });
-    form.append(arquivo, mandar);
-    const dados = () => { const f = new FormData(); f.set("cliente", c.id); return f; };
-    form.onsubmit = e => { e.preventDefault(); const f = dados(); f.set("arquivo", arquivo.files[0]); fazer(mandar, "admin/liberar", f); };
-    padrao.onclick = () => fazer(padrao, "admin/liberar", dados());
-    caixa.append(form, padrao, situacao); tela.append(caixa);
+    tela.append(caixa);
   }
   const { relatorios } = await api("admin/relatorios");
   tela.append(el("h2", `Relatórios do Diagnóstico CT (${relatorios.length})`));

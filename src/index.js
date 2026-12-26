@@ -51,7 +51,7 @@ const lerSessao = req => /(?:^|;\s*)sessao=([a-f0-9]+)/.exec(req.headers.get("Co
 async function quem(req, env) {
   const t = lerSessao(req);
   if (!t) return null;
-  return env.DB.prepare("SELECT c.id,c.nome,c.email,c.whatsapp,c.confirmado FROM tokens t JOIN clientes c ON c.id=t.cliente WHERE t.hash=? AND t.tipo='sessao' AND t.expira>?")
+  return env.DB.prepare("SELECT c.id,c.nome,c.email,c.whatsapp,c.confirmado,c.calibracao,c.launcher FROM tokens t JOIN clientes c ON c.id=t.cliente WHERE t.hash=? AND t.tipo='sessao' AND t.expira>?")
     .bind(await sha(t), agora()).first();
 }
 
@@ -128,6 +128,10 @@ async function admin(req, env, url, rota) {
     const o = await env.ARQUIVOS.head("CodingToledoLauncher.apk");
     return json({ versao: o?.customMetadata?.versao || "" });
   }
+  if (rota === "admin/clientes") {
+    const clientes = (await env.DB.prepare("SELECT id,nome,email,whatsapp,calibracao,launcher FROM clientes WHERE confirmado=1 AND email<>? ORDER BY id DESC LIMIT 200").bind(env.ADMIN_EMAIL).all()).results;
+    return json({ clientes });
+  }
   if (rota === "admin/launcher") {
     const { results } = await env.DB.prepare("SELECT l.id,l.multimidia,l.android,l.carro,c.nome,c.email,c.whatsapp FROM launcher l JOIN clientes c ON c.id=l.cliente ORDER BY l.id DESC LIMIT 100").all();
     return json({ pedidos: results });
@@ -177,13 +181,15 @@ async function baixar(req, env, id) {
   if (!c) return erro("Entre na sua conta.", 401);
   if (!c.confirmado) return erro("Confirme seu e-mail antes de baixar.", 403);
   if (!id) {
-    const lista = await Promise.all(Object.entries(DOWNLOADS).map(async ([id, d]) => {
+    const liberado = temLauncher(c, env);
+    const lista = await Promise.all(Object.entries(DOWNLOADS).filter(([id]) => id !== "launcher" || liberado).map(async ([id, d]) => {
       const o = await env.ARQUIVOS.head(d.chave);
       return o && { id, nome: d.nome, tamanho: o.size };
     }));
-    return json({ arquivos: lista.filter(Boolean) });
+    return json({ arquivos: lista.filter(Boolean), liberado });
   }
   if (!Object.hasOwn(DOWNLOADS, id)) return erro("Não encontrado.", 404);
+  if (id === "launcher" && !temLauncher(c, env)) return erro(SEM_LAUNCHER, 403);
   const d = DOWNLOADS[id];
   const obj = await env.ARQUIVOS.get(d.chave);
   if (!obj) return erro("Aplicativo ainda não disponível.", 404);
@@ -238,12 +244,16 @@ async function relatorios(req, env, url, rota) {
     { headers: { ...seguro, "Content-Type": "text/html; charset=utf-8" } });
 }
 
+// Acesso ao launcher: liberado pelo dono, cliente por cliente (o dono sempre tem).
+const temLauncher = (c, env) => !!c && (!!c.launcher || c.email === env.ADMIN_EMAIL);
+const SEM_LAUNCHER = "Seu launcher ainda não foi liberado. Fale com a Coding Toledo.";
+
 // Login e atualização do launcher instalado na multimídia. Não é navegador: não manda Origin nem cookie.
 const APK_LAUNCHER = "CodingToledoLauncher.apk";
 const naoLauncher = (erroTxt, status) => json({ ok: false, erro: erroTxt }, status);
 async function doToken(env, t, tipo) {
   if (!t) return null;
-  return env.DB.prepare("SELECT c.id,c.confirmado FROM tokens t JOIN clientes c ON c.id=t.cliente WHERE t.hash=? AND t.tipo=? AND t.expira>?")
+  return env.DB.prepare("SELECT c.id,c.confirmado,c.email,c.launcher FROM tokens t JOIN clientes c ON c.id=t.cliente WHERE t.hash=? AND t.tipo=? AND t.expira>?")
     .bind(await sha(t), tipo, agora()).first();
 }
 const bearer = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get("Authorization") || "")?.[1];
@@ -256,9 +266,10 @@ async function apiLauncher(req, env, url, rota) {
     if (!email || !senha || senha.length > 200) return naoLauncher("Informe usuário e senha.", 401);
     const ip = req.headers.get("CF-Connecting-IP") || "local";
     if (await bloqueado(env, `lan-login:${ip}:${email}`)) return naoLauncher("Muitas tentativas. Aguarde 15 minutos.", 429);
-    const c = await env.DB.prepare("SELECT id,senha,confirmado FROM clientes WHERE email=?").bind(email).first();
+    const c = await env.DB.prepare("SELECT id,senha,confirmado,email,launcher FROM clientes WHERE email=?").bind(email).first();
     if (!c || !(await senhaConfere(senha, c.senha))) return naoLauncher("Usuário ou senha incorretos.", 401);
     if (!c.confirmado) return naoLauncher("Confirme seu e-mail antes de entrar.", 401);
+    if (!temLauncher(c, env)) return naoLauncher(SEM_LAUNCHER, 403);
     // Vale por 1 ano; trocar a senha no site derruba o token.
     return json({ ok: true, token: await criarToken(env, c.id, "launcher", 365 * 86400) });
   }
@@ -266,6 +277,7 @@ async function apiLauncher(req, env, url, rota) {
   if (rota === "launcher/versao") {
     const c = await doToken(env, bearer(req), "launcher");
     if (!c?.confirmado) return naoLauncher("Token inválido ou expirado.", 401);
+    if (!temLauncher(c, env)) return naoLauncher(SEM_LAUNCHER, 403);
     const o = await env.ARQUIVOS.head(APK_LAUNCHER);
     const versao = o?.customMetadata?.versao;
     if (!versao) return naoLauncher("Versão ainda não publicada.", 404);
@@ -275,6 +287,7 @@ async function apiLauncher(req, env, url, rota) {
   if (rota === "launcher/apk") {
     const c = (await doToken(env, url.searchParams.get("t"), "baixar")) || (await doToken(env, bearer(req), "launcher"));
     if (!c?.confirmado) return naoLauncher("Link inválido ou expirado.", 401);
+    if (!temLauncher(c, env)) return naoLauncher(SEM_LAUNCHER, 403);
     const obj = await env.ARQUIVOS.get(APK_LAUNCHER);
     if (!obj) return naoLauncher("Arquivo não encontrado.", 404);
     return new Response(obj.body, { headers: { "Content-Type": "application/vnd.android.package-archive", "X-Content-Type-Options": "nosniff",
@@ -313,6 +326,14 @@ async function api(req, env, url) {
     await env.ARQUIVOS.put(APK_LAUNCHER, corpo, { customMetadata: { versao } });
     return json({ ok: true });
   }
+  if (rota === "admin/acesso") {
+    if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
+    const { cliente, produto, ligado } = await req.json().catch(() => ({}));
+    if (!["calibracao", "launcher"].includes(produto)) return erro("Produto desconhecido.");
+    // "produto" só pode ser um dos dois nomes acima, por isso pode entrar no SQL.
+    const c = await env.DB.prepare(`UPDATE clientes SET ${produto}=? WHERE id=? RETURNING id`).bind(ligado ? 1 : 0, +cliente).first();
+    return c ? json({ ok: true }) : erro("Cliente não encontrado.", 404);
+  }
   if (rota === "admin/apk") {
     if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
     if (+req.headers.get("Content-Length") > 60 * 1024 * 1024) return erro("Arquivo grande demais.", 413);
@@ -325,6 +346,7 @@ async function api(req, env, url) {
     const cli = await quem(req, env);
     if (!cli) return erro("Entre na sua conta.", 401);
     if (!cli.confirmado) return erro("Confirme seu e-mail antes de enviar.", 403);
+    if (!cli.calibracao) return erro("A calibração não está liberada na sua conta. Fale com a Coding Toledo.", 403);
     if (+req.headers.get("Content-Length") > 2 * LIMITE + 100000) return erro("Arquivos grandes demais.", 413);
     return pedido(req, env, cli);
   }

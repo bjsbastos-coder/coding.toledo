@@ -78,7 +78,7 @@ function pedido(cli) {
 const area = () => { try { return localStorage.getItem("area"); } catch { return null; } };
 const guardaArea = a => { try { a ? localStorage.setItem("area", a) : localStorage.removeItem("area"); } catch {} };
 function menu(cli) {
-  tela.innerHTML = `<h2>Olá! O que você quer fazer?</h2><button id="cal">Calibração FuelTech</button><button id="lan">Launcher multimídia</button><button id="down">Downloads</button><button class="link" id="sai">Sair</button>`;
+  tela.innerHTML = `<h2>Olá! O que você quer fazer?</h2>${cli.calibracao ? '<button id="cal">Calibração FuelTech</button>' : ""}<button id="lan">Launcher multimídia</button><button id="down">Downloads</button><button class="link" id="sai">Sair</button>`;
   liga("cal", () => { guardaArea("calibracao"); pedido(cli); }); liga("lan", () => { guardaArea("launcher"); launcher(cli); }); liga("sai", sair);
   liga("down", () => { guardaArea("downloads"); inicio(); });
 }
@@ -86,6 +86,7 @@ function launcher(cli) {
   formulario(`<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
   <h3>1. Baixe o Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
   <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
+  <p class="nota">${cli.launcher ? "Seu launcher está liberado: veja em Ver downloads." : "O download do launcher aparece depois que a Coding Toledo liberar a sua conta."}</p>
   <h3>2. Conte sobre o seu carro</h3><form>${campo("multimidia","Marca e modelo da multimídia",'required')}
   ${campo("android","Versão do Android",'required')}${campo("carro","Carro e ano",'required')}<button type="submit">Tenho interesse</button></form>
   <button class="link" id="down">Ver downloads</button><button class="link" id="volta">Voltar</button>`,
@@ -93,9 +94,10 @@ function launcher(cli) {
   liga("volta", () => { guardaArea(); menu(cli); }); liga("down", () => { guardaArea("downloads"); inicio(); });
 }
 async function downloads() {
-  const { arquivos } = await api("downloads");
+  const { arquivos, liberado } = await api("downloads");
   tela.innerHTML = `<h2>Downloads</h2><p class="alerta">Aplicativos para central multimídia com Android.</p><div id="lista"></div><button class="link" id="volta">Voltar</button><button class="link" id="sai">Sair</button>`;
   const lista = document.getElementById("lista");
+  if (!liberado) lista.append(Object.assign(document.createElement("p"), { textContent: "O launcher aparece aqui depois que a Coding Toledo liberar a sua conta." }));
   if (!arquivos.length) lista.textContent = "Nenhum arquivo disponível no momento.";
   for (const a of arquivos) {
     const link = document.createElement("a");
@@ -112,7 +114,7 @@ async function inicio() {
   if (area() === "downloads" && cliente.confirmado) return downloads().catch(x => diz(x.message));
   if (cliente.dono) return painel(tela, api, sair).catch(x => diz(x.message));
   if (!cliente.confirmado) return confirmar(cliente);
-  ({ calibracao: pedido, launcher }[area()] || menu)(cliente);
+  ({ calibracao: cliente.calibracao ? pedido : menu, launcher }[area()] || menu)(cliente);
 }
 const q = new URLSearchParams(location.search);
 if (q.get("area")) guardaArea(q.get("area"));

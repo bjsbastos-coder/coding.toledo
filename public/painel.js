@@ -30,6 +30,25 @@ export async function painel(tela, api, sair) {
       el("a", "Chamar no WhatsApp", { href: `https://wa.me/${zap}`, target: "_blank", rel: "noopener", className: "acao" }));
     tela.append(caixa);
   }
+  const { clientes } = await api("admin/clientes");
+  tela.append(el("h2", `Clientes e acessos (${clientes.length})`));
+  for (const c of clientes) {
+    const caixa = el("details", null, { className: "pedido" }), situacao = el("p", "", { className: "nota" });
+    const tem = [c.calibracao && "Calibração", c.launcher && "Launcher"].filter(Boolean).join(" + ") || "sem acesso";
+    const zap = c.whatsapp.length <= 11 ? "55" + c.whatsapp : c.whatsapp;
+    caixa.append(el("summary", `${c.nome} · ${tem}`), el("p", c.email),
+      el("a", "Chamar no WhatsApp", { href: `https://wa.me/${zap}`, target: "_blank", rel: "noopener", className: "acao" }));
+    for (const [produto, rotulo] of [["launcher", "Launcher"], ["calibracao", "Calibração"]]) {
+      const b = el("button", `${c[produto] ? "Desligar" : "Liberar"} ${rotulo}`);
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await api("admin/acesso", { cliente: c.id, produto, ligado: !c[produto] }); await painel(tela, api, sair); }
+        catch (x) { situacao.textContent = x.message; b.disabled = false; }
+      };
+      caixa.append(b);
+    }
+    caixa.append(situacao); tela.append(caixa);
+  }
   const { relatorios } = await api("admin/relatorios");
   tela.append(el("h2", `Relatórios do Diagnóstico CT (${relatorios.length})`));
   for (const r of relatorios)

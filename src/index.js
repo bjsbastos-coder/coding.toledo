@@ -162,14 +162,29 @@ async function launcher(b, env, cli) {
   return json({ ok: true, id });
 }
 
-async function diagnostico(req, env) {
+// Arquivos que o cliente logado pode baixar. Só estas chaves do bucket saem por aqui.
+const DOWNLOADS = {
+  launcher: { chave: "CodingToledoLauncher.apk", arquivo: "CodingToledoLauncher.apk", nome: "Coding Toledo Launcher" },
+  diagnostico: { chave: "apps/DiagnosticoCT.apk", arquivo: "DiagnosticoCT.apk", nome: "Diagnóstico CT" },
+};
+
+async function baixar(req, env, id) {
   const c = await quem(req, env);
   if (!c) return erro("Entre na sua conta.", 401);
   if (!c.confirmado) return erro("Confirme seu e-mail antes de baixar.", 403);
-  const obj = await env.ARQUIVOS.get("apps/DiagnosticoCT.apk");
+  if (!id) {
+    const lista = await Promise.all(Object.entries(DOWNLOADS).map(async ([id, d]) => {
+      const o = await env.ARQUIVOS.head(d.chave);
+      return o && { id, nome: d.nome, tamanho: o.size };
+    }));
+    return json({ arquivos: lista.filter(Boolean) });
+  }
+  if (!Object.hasOwn(DOWNLOADS, id)) return erro("Não encontrado.", 404);
+  const d = DOWNLOADS[id];
+  const obj = await env.ARQUIVOS.get(d.chave);
   if (!obj) return erro("Aplicativo ainda não disponível.", 404);
   return new Response(obj.body, { headers: { "Content-Type": "application/vnd.android.package-archive", "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "no-store", "Content-Disposition": 'attachment; filename="DiagnosticoCT.apk"' } });
+    "Cache-Control": "no-store", "Content-Disposition": `attachment; filename="${d.arquivo}"` } });
 }
 
 // Mesmo contrato do projeto diagnostico-ct na Vercel: o aplicativo só muda de endereço.
@@ -195,7 +210,8 @@ async function api(req, env, url) {
   const rota = url.pathname.slice(5);
   if (rota === "enviar") return relatorio(req, env);
   if (rota === "eu" && req.method === "GET") { const c = await quem(req, env); return json({ cliente: c && { ...c, dono: ehDono(c, env) } }); }
-  if (rota === "diagnostico" && req.method === "GET") return diagnostico(req, env);
+  if (rota === "diagnostico" && req.method === "GET") return baixar(req, env, "diagnostico");
+  if ((rota === "downloads" || rota.startsWith("downloads/")) && req.method === "GET") return baixar(req, env, rota.slice(10));
   if (rota.startsWith("admin/") && req.method === "GET") return admin(req, env, url, rota);
   if (req.method !== "POST") return erro("Não encontrado.", 404);
   if (req.headers.get("Origin") !== url.origin) return erro("Origem não permitida.", 403);

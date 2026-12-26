@@ -78,8 +78,9 @@ function pedido(cli) {
 const area = () => { try { return localStorage.getItem("area"); } catch { return null; } };
 const guardaArea = a => { try { a ? localStorage.setItem("area", a) : localStorage.removeItem("area"); } catch {} };
 function menu(cli) {
-  tela.innerHTML = `<h2>Olá! O que você quer fazer?</h2><button id="cal">Calibração FuelTech</button><button id="lan">Launcher multimídia</button><button class="link" id="sai">Sair</button>`;
+  tela.innerHTML = `<h2>Olá! O que você quer fazer?</h2><button id="cal">Calibração FuelTech</button><button id="lan">Launcher multimídia</button><button id="down">Downloads</button><button class="link" id="sai">Sair</button>`;
   liga("cal", () => { guardaArea("calibracao"); pedido(cli); }); liga("lan", () => { guardaArea("launcher"); launcher(cli); }); liga("sai", sair);
+  liga("down", () => { guardaArea("downloads"); inicio(); });
 }
 function launcher(cli) {
   formulario(`<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
@@ -87,14 +88,28 @@ function launcher(cli) {
   <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
   <h3>2. Conte sobre o seu carro</h3><form>${campo("multimidia","Marca e modelo da multimídia",'required')}
   ${campo("android","Versão do Android",'required')}${campo("carro","Carro e ano",'required')}<button type="submit">Tenho interesse</button></form>
-  <button class="link" id="volta">Voltar</button>`,
+  <button class="link" id="down">Ver downloads</button><button class="link" id="volta">Voltar</button>`,
   async f => { await api("launcher", dados(f)); f.reset(); diz("Recebido! Vamos falar com você pelo WhatsApp."); });
-  liga("volta", () => { guardaArea(); menu(cli); });
+  liga("volta", () => { guardaArea(); menu(cli); }); liga("down", () => { guardaArea("downloads"); inicio(); });
+}
+async function downloads() {
+  const { arquivos } = await api("downloads");
+  tela.innerHTML = `<h2>Downloads</h2><p class="alerta">Aplicativos para central multimídia com Android.</p><div id="lista"></div><button class="link" id="volta">Voltar</button><button class="link" id="sai">Sair</button>`;
+  const lista = document.getElementById("lista");
+  if (!arquivos.length) lista.textContent = "Nenhum arquivo disponível no momento.";
+  for (const a of arquivos) {
+    const link = document.createElement("a");
+    link.className = "acao"; link.href = "/api/downloads/" + a.id;
+    link.textContent = `Baixar ${a.nome} (${(a.tamanho / 1048576).toFixed(1).replace(".", ",")} MB)`;
+    lista.append(link);
+  }
+  liga("volta", () => { guardaArea(); inicio(); }); liga("sai", sair);
 }
 async function inicio() {
   diz();
   const { cliente } = await api("eu");
   if (!cliente) return entrar();
+  if (area() === "downloads" && cliente.confirmado) return downloads().catch(x => diz(x.message));
   if (cliente.dono) return painel(tela, api, sair).catch(x => diz(x.message));
   if (!cliente.confirmado) return confirmar(cliente);
   ({ calibracao: pedido, launcher }[area()] || menu)(cliente);

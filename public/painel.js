@@ -45,5 +45,5 @@ export async function painel(tela, api, sair) {
   tela.append(form);
   const atualizar = el("button", "Atualizar"), saida = el("button", "Sair", { className: "link" });
   atualizar.onclick = () => painel(tela, api, sair); saida.onclick = sair;
-  tela.append(atualizar, saida);
+  tela.append(el("a", "Página de downloads", { href: "/conta?area=downloads", className: "acao" }), atualizar, saida);
 }

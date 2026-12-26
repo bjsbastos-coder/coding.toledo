@@ -26,8 +26,8 @@ function entrar() {
   formulario(`<h2>Entrar</h2><form>${campo("email","E-mail",'type="email" required autocomplete="email"')}
   ${campo("senha","Senha",'type="password" required autocomplete="current-password"')}<button type="submit">Entrar</button></form>
   <button class="link" id="novo">Criar cadastro</button><button class="link" id="esq">Esqueci minha senha</button>`,
-  async f => { await api("entrar", dados(f)); await inicio(); });
-  liga("novo", cadastrar); liga("esq", esqueci);
+  async f => { await api("entrar", dados(f)); abrir(); });
+  liga("novo", () => ir("cadastro")); liga("esq", () => ir("esqueci"));
 }
 function cadastrar() {
   formulario(`<h2>Criar cadastro</h2><form>${campo("nome","Nome",'required autocomplete="name"')}
@@ -35,25 +35,25 @@ function cadastrar() {
   ${campo("senha","Senha (8 ou mais caracteres)",'type="password" required minlength="8" autocomplete="new-password"')}
   <label class="marca"><input type="checkbox" name="aceite" required><span>Concordo que a Coding Toledo guarde meus dados e arquivos para atender meus pedidos e falar comigo. Posso pedir a exclusão.</span></label>
   <button type="submit">Cadastrar</button></form><button class="link" id="ja">Já tenho cadastro</button>`,
-  async f => { await api("cadastro", dados(f)); entrar(); diz("Enviamos um e-mail para você confirmar o cadastro."); });
-  liga("ja", entrar);
+  async f => { await api("cadastro", dados(f)); ir("", true, "Enviamos um e-mail para você confirmar o cadastro."); });
+  liga("ja", voltar);
 }
 function esqueci() {
   formulario(`<h2>Esqueci minha senha</h2><form>${campo("email","E-mail",'type="email" required')}<button type="submit">Enviar link</button></form><button class="link" id="ja">Voltar</button>`,
-  async f => { await api("esqueci", dados(f)); entrar(); diz("Se o e-mail estiver cadastrado, o link chegará em instantes."); });
-  liga("ja", entrar);
+  async f => { await api("esqueci", dados(f)); ir("", true, "Se o e-mail estiver cadastrado, o link chegará em instantes."); });
+  liga("ja", voltar);
 }
 function novaSenha(token) {
   formulario(`<h2>Nova senha</h2><form>${campo("senha","Nova senha",'type="password" required minlength="8" autocomplete="new-password"')}<button type="submit">Salvar</button></form>`,
-  async f => { await api("redefinir", { token, ...dados(f) }); entrar(); diz("Senha trocada. Entre com a nova senha."); });
+  async f => { await api("redefinir", { token, ...dados(f) }); ir("", true, "Senha trocada. Entre com a nova senha."); });
 }
 function confirmar(cli) {
   tela.innerHTML = `<h2>Confirme seu e-mail</h2><p>Enviamos um link para o seu e-mail. O envio de arquivos libera depois da confirmação.</p>
   <button id="ja">Já confirmei</button><button class="link" id="re">Reenviar o link</button><button class="link" id="sai">Sair</button>`;
-  liga("ja", inicio); liga("sai", sair);
+  liga("ja", () => abrir()); liga("sai", sair);
   liga("re", async () => { try { await api("reenviar", {}); diz("Link reenviado."); } catch (x) { diz(x.message); } });
 }
-async function sair() { await api("sair", {}); entrar(); }
+async function sair() { await api("sair", {}); guardaArea(); ir("", true); }
 function pedido(cli) {
   const lista = l => l.map(([k, r]) => campo(k, r)).join("");
   formulario(`<h2>Calibração FuelTech: dados do carro</h2><p class="nota">Se não souber algum dado, escreva "não sei".</p><form novalidate>
@@ -73,14 +73,14 @@ function pedido(cli) {
   const f = tela.querySelector("form");
   f.aspiracao.onchange = () => document.getElementById("pressao").hidden = !["turbo","compressor"].includes(f.aspiracao.value);
   f.mapa.onchange = () => document.getElementById("completos").hidden = f.mapa.files.length > 0;
-  liga("sai", sair); liga("volta", () => { guardaArea(); menu(cli); });
+  liga("sai", sair); liga("volta", voltar);
 }
 const area = () => { try { return localStorage.getItem("area"); } catch { return null; } };
 const guardaArea = a => { try { a ? localStorage.setItem("area", a) : localStorage.removeItem("area"); } catch {} };
 function menu(cli) {
   tela.innerHTML = `<h2>Olá! O que você quer fazer?</h2>${cli.calibracao ? '<button id="cal">Calibração FuelTech</button>' : ""}<button id="lan">Launcher multimídia</button><button id="down">Downloads</button><button class="link" id="sai">Sair</button>`;
-  liga("cal", () => { guardaArea("calibracao"); pedido(cli); }); liga("lan", () => { guardaArea("launcher"); launcher(cli); }); liga("sai", sair);
-  liga("down", () => { guardaArea("downloads"); inicio(); });
+  liga("cal", () => ir("calibracao")); liga("lan", () => ir("launcher")); liga("sai", sair);
+  liga("down", () => ir("downloads"));
 }
 function launcher(cli) {
   formulario(`<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
@@ -91,7 +91,7 @@ function launcher(cli) {
   ${campo("android","Versão do Android",'required')}${campo("carro","Carro e ano",'required')}<button type="submit">Tenho interesse</button></form>
   <button class="link" id="down">Ver downloads</button><button class="link" id="volta">Voltar</button>`,
   async f => { await api("launcher", dados(f)); f.reset(); diz("Recebido! Vamos falar com você pelo WhatsApp."); });
-  liga("volta", () => { guardaArea(); menu(cli); }); liga("down", () => { guardaArea("downloads"); inicio(); });
+  liga("volta", voltar); liga("down", () => ir("downloads"));
 }
 async function downloads() {
   const { arquivos, liberado } = await api("downloads");
@@ -105,21 +105,43 @@ async function downloads() {
     link.textContent = `Baixar ${a.nome} (${(a.tamanho / 1048576).toFixed(1).replace(".", ",")} MB)`;
     lista.append(link);
   }
-  liga("volta", () => { guardaArea(); inicio(); }); liga("sai", sair);
+  liga("volta", voltar); liga("sai", sair);
+}
+// Cada tela da conta tem um endereço (#launcher, #downloads...), para o voltar do navegador funcionar.
+function ir(tela_, troca_, mensagem) {
+  const n = history.state?.n || 0;
+  history[troca_ ? "replaceState" : "pushState"]({ n: troca_ ? n : n + 1 }, "", "/conta" + (tela_ ? "#" + tela_ : ""));
+  inicio().then(() => mensagem && diz(mensagem));
+}
+// Volta uma tela; se a pessoa entrou direto nesta, vai para o começo da conta.
+function voltar() { guardaArea(); history.state?.n ? history.back() : ir("", true); }
+// Ao entrar, leva direto à área que a pessoa tocou na página inicial, deixando o menu atrás.
+async function abrir(mensagem) {
+  const a = area(); guardaArea();
+  history.replaceState({ n: history.state?.n || 0 }, "", "/conta");
+  const { cliente } = await api("eu");
+  if (cliente?.confirmado && a && (!cliente.dono || a === "downloads")) return ir(a, false, mensagem);
+  // Ainda sem entrar ou sem confirmar: guarda a área para depois do login.
+  if (!cliente?.confirmado) guardaArea(a);
+  await inicio();
+  if (mensagem) diz(mensagem);
 }
 async function inicio() {
   diz();
   const { cliente } = await api("eu");
-  if (!cliente) return entrar();
-  if (area() === "downloads" && cliente.confirmado) return downloads().catch(x => diz(x.message));
-  if (cliente.dono) return painel(tela, api, sair).catch(x => diz(x.message));
+  const onde = location.hash.slice(1);
+  if (!cliente) return ({ cadastro: cadastrar, esqueci }[onde] || entrar)();
   if (!cliente.confirmado) return confirmar(cliente);
-  ({ calibracao: cliente.calibracao ? pedido : menu, launcher }[area()] || menu)(cliente);
+  if (onde === "downloads") return downloads().catch(x => diz(x.message));
+  if (cliente.dono) return painel(tela, api, sair).catch(x => diz(x.message));
+  ({ calibracao: cliente.calibracao ? pedido : menu, launcher }[onde] || menu)(cliente);
 }
+window.onpopstate = () => inicio();
 const q = new URLSearchParams(location.search);
 if (q.get("area")) guardaArea(q.get("area"));
 const tc = q.get("confirmar"), ts = q.get("senha");
 if (tc || ts || q.get("area")) history.replaceState(null, "", "/conta");
 if (ts) novaSenha(ts);
-else if (tc) api("confirmar", { token: tc }).then(async () => { await inicio(); diz("E-mail confirmado."); }, async x => { await inicio(); diz(x.message); });
-else inicio();
+else if (tc) api("confirmar", { token: tc }).then(() => abrir("E-mail confirmado."), x => abrir(x.message));
+else if (location.hash) inicio();
+else abrir();

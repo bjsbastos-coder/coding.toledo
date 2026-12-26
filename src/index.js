@@ -199,16 +199,45 @@ async function relatorio(req, env) {
   if (corpo.length > 900000) return nao("relatorio grande demais", 413);
   const modelo = (req.headers.get("x-ct-modelo") || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "central";
   const data = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-  const id = `diag/${data}_${modelo}-${aleatorio().slice(0, 8)}.txt`;
+  const id = `diag/${data}_${modelo}_${aleatorio().slice(0, 8)}.txt`;
   await env.ARQUIVOS.put(id, corpo);
   try { await enviar(env, env.AVISO_EMAIL, "Novo relatório do Diagnóstico CT", `Central: ${modelo}\nArquivo: ${id}`); }
   catch (e) { console.error("Aviso não enviado", id, e.message); }
   return json({ ok: true, id });
 }
 
+// Lista e leitura dos relatórios: com a conta do dono ou com ?k= igual ao segredo CT_ADMIN (se existir).
+async function relatorios(req, env, url, rota) {
+  const k = url.searchParams.get("k") || "";
+  const comChave = !!env.CT_ADMIN && env.CT_ADMIN.length >= 16 && (await sha(k)) === (await sha(env.CT_ADMIN));
+  if (!comChave && !ehDono(await quem(req, env), env)) return erro("nao autorizado", 401);
+  const itens = [];
+  let cursor;
+  do {
+    const r = await env.ARQUIVOS.list({ prefix: "diag/", cursor });
+    itens.push(...r.objects);
+    cursor = r.truncated ? r.cursor : undefined;
+  } while (cursor);
+  itens.sort((a, b) => b.uploaded - a.uploaded || b.key.localeCompare(a.key));
+  const seguro = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
+  if (rota === "ver") {
+    const n = url.searchParams.get("n") ?? "0";
+    const item = /^\d+$/.test(n) && itens[+n];
+    const obj = item && await env.ARQUIVOS.get(item.key);
+    if (!obj) return erro("Relatório não encontrado.", 404);
+    return new Response(obj.body, { headers: { ...seguro, "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  const quando = d => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  const chave = comChave ? `k=${encodeURIComponent(k)}&` : "";
+  const linhas = itens.map((o, n) => `<li><a href="/api/ver?${chave}n=${n}">${quando(o.uploaded)}</a> · ${Math.max(1, Math.round(o.size / 1024))} KB<br><small>${o.key.slice(5).replace(/[<>&"]/g, "")}</small></li>`).join("");
+  return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relatórios</title><body style="font:16px system-ui;padding:16px"><h1>Relatórios do Diagnóstico CT (${itens.length})</h1><ul>${linhas || "<li>Nenhum ainda.</li>"}</ul>`,
+    { headers: { ...seguro, "Content-Type": "text/html; charset=utf-8" } });
+}
+
 async function api(req, env, url) {
   const rota = url.pathname.slice(5);
   if (rota === "enviar") return relatorio(req, env);
+  if ((rota === "listar" || rota === "ver") && req.method === "GET") return relatorios(req, env, url, rota);
   if (rota === "eu" && req.method === "GET") { const c = await quem(req, env); return json({ cliente: c && { ...c, dono: ehDono(c, env) } }); }
   if (rota === "diagnostico" && req.method === "GET") return baixar(req, env, "diagnostico");
   if ((rota === "downloads" || rota.startsWith("downloads/")) && req.method === "GET") return baixar(req, env, rota.slice(10));

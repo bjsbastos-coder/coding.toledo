@@ -30,6 +30,10 @@ export async function painel(tela, api, sair) {
       el("a", "Chamar no WhatsApp", { href: `https://wa.me/${zap}`, target: "_blank", rel: "noopener", className: "acao" }));
     tela.append(caixa);
   }
+  const { vendas } = await api("admin/vendas");
+  tela.append(el("h2", `Vendas do launcher (${vendas.length})`));
+  for (const v of vendas)
+    tela.append(el("p", `${new Date(v.pago * 1000).toLocaleString("pt-BR")} · ${v.nome} · R$ ${(v.valor / 100).toFixed(2).replace(".", ",")}${v.cupom ? " (cupom)" : ""}`));
   const { clientes } = await api("admin/clientes");
   tela.append(el("h2", `Clientes e acessos (${clientes.length})`));
   for (const c of clientes) {

@@ -116,6 +116,10 @@
         );
         tela2.append(caixa);
       }
+      const { vendas } = yield api2("admin/vendas");
+      tela2.append(el("h2", `Vendas do launcher (${vendas.length})`));
+      for (const v of vendas)
+        tela2.append(el("p", `${new Date(v.pago * 1e3).toLocaleString("pt-BR")} · ${v.nome} · R$ ${(v.valor / 100).toFixed(2).replace(".", ",")}${v.cupom ? " (cupom)" : ""}`));
       const { clientes } = yield api2("admin/clientes");
       tela2.append(el("h2", `Clientes e acessos (${clientes.length})`));
       for (const c of clientes) {
@@ -356,7 +360,7 @@
       `<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
   <h3>1. Baixe o Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
   <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
-  <p class="nota">${cli.launcher ? "Seu launcher está liberado: veja em Ver downloads." : "O download do launcher aparece depois que a Coding Toledo liberar a sua conta."}</p>
+  ${cli.launcher ? '<p class="alerta">Seu launcher está liberado: toque em Ver downloads.</p>' : '<div id="compra"></div>'}
   <h3>2. Conte sobre o seu carro</h3><form>${campo("multimidia", "Marca e modelo da multimídia", "required")}
   ${campo("android", "Versão do Android", "required")}${campo("carro", "Carro e ano", "required")}<button type="submit">Tenho interesse</button></form>
   <button class="link" id="down">Ver downloads</button><button class="link" id="volta">Voltar</button>`,
@@ -368,6 +372,51 @@
     );
     liga("volta", voltar);
     liga("down", () => ir("downloads"));
+    if (!cli.launcher) compra().catch((x) => diz(x.message));
+  }
+  var reais = (c) => "R$ " + (c / 100).toFixed(2).replace(".", ",");
+  function compra(cupom) {
+    return __async(this, null, function* () {
+      const o = yield api("oferta" + (cupom ? "?cupom=" + encodeURIComponent(cupom) : ""));
+      const caixa = document.getElementById("compra");
+      if (!caixa) return;
+      if (!o.disponivel) {
+        caixa.innerHTML = '<p class="nota">A compra pelo site estará disponível em breve.</p>';
+        return;
+      }
+      caixa.innerHTML = `<h3>Comprar o launcher</h3><p>Launcher Santa Fe com leitura OBD2. Atualizações desta versão incluídas. Automação com ESP32 vendida à parte.</p>
+  <p class="alerta">${reais(o.valor)} no Pix${o.comCupom ? " (cupom aplicado)" : ""}. No cartão, há acréscimo da taxa.</p>
+  <label>Cupom (opcional)<input id="cupom" autocapitalize="characters"></label><button type="button" class="link" id="aplicar">Aplicar cupom</button>
+  <button type="button" id="pagar">Comprar</button>`;
+      const campoCupom = document.getElementById("cupom");
+      campoCupom.value = cupom || "";
+      if (o.cupomInvalido) diz("Cupom inválido.");
+      liga("aplicar", () => compra(campoCupom.value.trim()).catch((x) => diz(x.message)));
+      liga("pagar", () => __async(this, null, function* () {
+        const b = document.getElementById("pagar");
+        b.disabled = true;
+        try {
+          location.href = (yield api("comprar", { cupom: campoCupom.value.trim() })).link;
+        } catch (x) {
+          diz(x.message);
+          b.disabled = false;
+        }
+      }));
+    });
+  }
+  function voltaDoPagamento(p) {
+    return __async(this, null, function* () {
+      history.replaceState(null, "", "/conta#launcher");
+      let msg = "Pagamento em conferência. Assim que confirmar, o download aparece aqui.";
+      try {
+        const r = yield api("compra/confirmar", { order_nsu: p.get("order_nsu"), slug: p.get("slug"), transaction_nsu: p.get("transaction_nsu") });
+        if (r.estado === "paga") msg = "Pagamento confirmado! Seu launcher está liberado.";
+      } catch (x) {
+        msg = x.message;
+      }
+      yield inicio();
+      diz(msg);
+    });
   }
   function downloads() {
     return __async(this, null, function* () {
@@ -429,7 +478,8 @@
   var tc = q.get("confirmar");
   var ts = q.get("senha");
   if (tc || ts || q.get("area")) history.replaceState(null, "", "/conta");
-  if (ts) novaSenha(ts);
+  if (q.get("order_nsu")) voltaDoPagamento(q);
+  else if (ts) novaSenha(ts);
   else if (tc) api("confirmar", { token: tc }).then(() => abrir("E-mail confirmado."), (x) => abrir(x.message));
   else if (location.hash) inicio();
   else abrir();

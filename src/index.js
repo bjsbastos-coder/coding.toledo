@@ -132,6 +132,10 @@ async function admin(req, env, url, rota) {
     const clientes = (await env.DB.prepare("SELECT id,nome,email,whatsapp,calibracao,launcher FROM clientes WHERE confirmado=1 AND email<>? ORDER BY id DESC LIMIT 200").bind(env.ADMIN_EMAIL).all()).results;
     return json({ clientes });
   }
+  if (rota === "admin/vendas") {
+    const { results } = await env.DB.prepare("SELECT c.valor,c.cupom,c.pago,k.nome,k.email FROM compras c JOIN clientes k ON k.id=c.cliente WHERE c.status='paga' ORDER BY c.pago DESC LIMIT 100").all();
+    return json({ vendas: results });
+  }
   if (rota === "admin/launcher") {
     const { results } = await env.DB.prepare("SELECT l.id,l.multimidia,l.android,l.carro,c.nome,c.email,c.whatsapp FROM launcher l JOIN clientes c ON c.id=l.cliente ORDER BY l.id DESC LIMIT 100").all();
     return json({ pedidos: results });
@@ -296,9 +300,84 @@ async function apiLauncher(req, env, url, rota) {
   return naoLauncher("Não encontrado.", 404);
 }
 
+// Venda do launcher pela InfinitePay. Só libera depois de conferir o pagamento direto com eles.
+const infinite = env => env.INFINITE_API || "https://api.checkout.infinitepay.io";
+const reais = c => "R$ " + (c / 100).toFixed(2).replace(".", ",");
+
+async function precoLauncher(env, cupom) {
+  const digitado = texto(cupom, 30).toUpperCase();
+  // O cupom fica no banco, não no código (o repositório é público).
+  const certo = digitado && (await env.DB.prepare("SELECT valor FROM config WHERE chave='cupom'").first("valor"));
+  const comCupom = !!certo && digitado === String(certo).toUpperCase();
+  return { valor: comCupom ? +env.PRECO_CUPOM : +env.PRECO, comCupom, cupomInvalido: !!digitado && !comCupom };
+}
+
+async function comprar(b, env, url, cli) {
+  if (!env.INFINITEPAY_KEY) return erro("A compra pelo site ainda não está disponível.", 503);
+  if (cli.launcher) return erro("Seu launcher já está liberado.");
+  if (await bloqueado(env, "compra:" + cli.id)) return erro("Muitas tentativas. Aguarde 15 minutos.", 429);
+  const p = await precoLauncher(env, b.cupom);
+  if (p.cupomInvalido) return erro("Cupom inválido.");
+  const nsu = aleatorio().slice(0, 32);
+  await env.DB.prepare("INSERT INTO compras(cliente,nsu,valor,cupom,status,criado) VALUES(?,?,?,?,'aberta',?)")
+    .bind(cli.id, nsu, p.valor, p.comCupom ? 1 : 0, agora()).run();
+  const r = await fetch(infinite(env) + "/links", {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Api-Key": env.INFINITEPAY_KEY },
+    body: JSON.stringify({
+      handle: env.INFINITE_HANDLE, order_nsu: nsu, redirect_url: `${url.origin}/conta`, webhook_url: `${url.origin}/api/infinitepay`,
+      items: [{ quantity: 1, price: p.valor, description: "Launcher Santa Fe - leitura OBD2" }],
+      customer: { name: cli.nome, email: cli.email },
+      // assured_installments 0: as taxas do cartão ficam com o comprador.
+      options: { assured_installments: 0, payment_methods_enabled: ["credit_card", "pix"], single_payment: true,
+        valid_until: new Date(Date.now() + 86400000).toISOString().slice(0, 19) + "Z" },
+    }),
+  }).catch(() => null);
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  const link = d && (d.url || d.link || d.checkout_url);
+  if (!link || !String(link).startsWith("https://")) {
+    console.error("InfinitePay /links falhou", r && r.status, d && Object.keys(d).join(","));
+    return erro("Não foi possível abrir o pagamento agora. Tente de novo ou chame no WhatsApp.", 502);
+  }
+  return json({ ok: true, link });
+}
+
+async function confirmarCompra(env, nsu, slug, transacao) {
+  const compra = await env.DB.prepare("SELECT c.id,c.cliente,c.valor,c.status,k.nome,k.email,k.whatsapp FROM compras c JOIN clientes k ON k.id=c.cliente WHERE c.nsu=?").bind(nsu).first();
+  if (!compra) return "desconhecida";
+  if (compra.status === "paga") return "paga";
+  if (!slug || !transacao) return "aguardando";
+  const r = await fetch(infinite(env) + "/payment_check", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ handle: env.INFINITE_HANDLE, order_nsu: nsu, transaction_nsu: transacao, slug }),
+  }).catch(() => null);
+  const d = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!d || d.success !== true || d.paid !== true || !(Number(d.amount) >= compra.valor)) return "aguardando";
+  // OR IGNORE: a mesma transação não paga dois pedidos; o RETURNING evita avisar duas vezes.
+  const nova = await env.DB.prepare("UPDATE OR IGNORE compras SET status='paga', transacao=?, pago=? WHERE id=? AND status<>'paga' RETURNING id")
+    .bind(transacao, agora(), compra.id).first();
+  if (!nova) return "aguardando";
+  await env.DB.prepare("UPDATE clientes SET launcher=1 WHERE id=?").bind(compra.cliente).run();
+  try {
+    await enviar(env, env.AVISO_EMAIL, `Venda do launcher: ${reais(compra.valor)}`, `${compra.nome} - ${compra.email} - WhatsApp ${compra.whatsapp}\nAcesso liberado automaticamente.`);
+    await enviar(env, compra.email, "Seu launcher está liberado - Coding Toledo", `Pagamento confirmado. Baixe o launcher na sua conta:\nhttps://codingtoledo.com.br/downloads`);
+  } catch (e) { console.error("Aviso de venda não enviado", compra.id, e.message); }
+  return "paga";
+}
+
 async function api(req, env, url) {
   const rota = url.pathname.slice(5);
   if (rota === "enviar") return relatorio(req, env);
+  if (rota === "infinitepay" && req.method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const estado = await confirmarCompra(env, texto(b.order_nsu, 64), texto(b.invoice_slug, 100), texto(b.transaction_nsu, 100));
+    // 400 faz a InfinitePay tentar de novo mais tarde.
+    return json({ success: estado !== "aguardando" }, estado === "aguardando" ? 400 : 200);
+  }
+  if (rota === "oferta" && req.method === "GET") {
+    const p = await precoLauncher(env, url.searchParams.get("cupom"));
+    if (p.cupomInvalido && (await bloqueado(env, "cupom:" + (req.headers.get("CF-Connecting-IP") || "local")))) return erro("Muitas tentativas. Aguarde 15 minutos.", 429);
+    return json({ disponivel: !!env.INFINITEPAY_KEY, ...p });
+  }
   if (rota.startsWith("launcher/")) return apiLauncher(req, env, url, rota);
   if ((rota === "listar" || rota === "ver") && req.method === "GET") return relatorios(req, env, url, rota);
   if (rota === "eu" && req.method === "GET") { const c = await quem(req, env); return json({ cliente: c && { ...c, dono: ehDono(c, env) } }); }
@@ -351,6 +430,13 @@ async function api(req, env, url) {
     return pedido(req, env, cli);
   }
   const b = await req.json().catch(() => ({}));
+  if (rota === "comprar") {
+    const cli = await quem(req, env);
+    if (!cli) return erro("Entre na sua conta.", 401);
+    if (!cli.confirmado) return erro("Confirme seu e-mail antes de comprar.", 403);
+    return comprar(b, env, url, cli);
+  }
+  if (rota === "compra/confirmar") return json({ estado: await confirmarCompra(env, texto(b.order_nsu, 64), texto(b.slug, 100), texto(b.transaction_nsu, 100)) });
   if (rota === "launcher") {
     const cli = await quem(req, env);
     if (!cli) return erro("Entre na sua conta.", 401);

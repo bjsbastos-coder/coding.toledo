@@ -358,21 +358,30 @@
   function launcher(cli) {
     formulario(
       `<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
-  <h3>1. Baixe o Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
+  ${cli.launcher ? '<p class="alerta">Seu launcher está liberado.</p><button type="button" id="down">Baixar o launcher</button>' : '<div id="compra"><p class="nota">Carregando o preço…</p></div>'}
+  <h3>Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
   <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
-  ${cli.launcher ? '<p class="alerta">Seu launcher está liberado: toque em Ver downloads.</p>' : '<div id="compra"></div>'}
-  <h3>2. Conte sobre o seu carro</h3><form>${campo("multimidia", "Marca e modelo da multimídia", "required")}
+  ${cli.launcher ? "" : '<button type="button" class="link" id="outro">Meu carro não é Santa Fe</button>'}
+  <form id="interesse" hidden><h3>Avise quando tiver para o meu carro</h3>${campo("multimidia", "Marca e modelo da multimídia", "required")}
   ${campo("android", "Versão do Android", "required")}${campo("carro", "Carro e ano", "required")}<button type="submit">Tenho interesse</button></form>
-  <button class="link" id="down">Ver downloads</button><button class="link" id="volta">Voltar</button>`,
+  ${cli.launcher ? "" : '<button class="link" id="down">Ver downloads</button>'}<button class="link" id="volta">Voltar</button>`,
       (f) => __async(this, null, function* () {
         yield api("launcher", dados(f));
         f.reset();
-        diz("Recebido! Vamos falar com você pelo WhatsApp.");
+        f.hidden = true;
+        diz("Recebido! Avisaremos quando houver versão para o seu carro.");
       })
     );
     liga("volta", voltar);
     liga("down", () => ir("downloads"));
-    if (!cli.launcher) compra().catch((x) => diz(x.message));
+    liga("outro", () => {
+      document.getElementById("interesse").hidden = false;
+    });
+    if (!cli.launcher) compra().catch((x) => {
+      const c = document.getElementById("compra");
+      if (c) c.innerHTML = "";
+      diz(x.message);
+    });
   }
   var reais = (c) => "R$ " + (c / 100).toFixed(2).replace(".", ",");
   function compra(cupom) {
@@ -423,7 +432,7 @@
       const { arquivos, liberado } = yield api("downloads");
       tela.innerHTML = `<h2>Downloads</h2><p class="alerta">Aplicativos para central multimídia com Android.</p><div id="lista"></div><button class="link" id="volta">Voltar</button><button class="link" id="sai">Sair</button>`;
       const lista = document.getElementById("lista");
-      if (!liberado) lista.append(Object.assign(document.createElement("p"), { textContent: "O launcher aparece aqui depois que a Coding Toledo liberar a sua conta." }));
+      if (!liberado) lista.append(Object.assign(document.createElement("p"), { textContent: "O launcher aparece aqui depois da compra, quando o pagamento for confirmado." }));
       if (!arquivos.length) lista.textContent = "Nenhum arquivo disponível no momento.";
       for (const a of arquivos) {
         const link = document.createElement("a");

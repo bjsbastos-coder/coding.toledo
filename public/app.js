@@ -85,6 +85,8 @@ function menu(cli) {
 function launcher(cli) {
   formulario(`<h2>Garagem do Launcher</h2><p class="nota">Funciona somente em central multimídia com Android.</p>
   <div class="carro"><img src="/santafe.webp" alt="Hyundai Santa Fe branca"><strong>Hyundai Santa Fe</strong><span>2011 · 3.5 V6</span></div>
+  <h3>Teste grátis no seu carro</h3><p class="nota">Instale na multimídia e veja se funciona antes de comprar.</p><div id="teste"></div>
+  <h3>Versão completa</h3>
   ${cli.launcher ? '<p class="alerta">Seu launcher está liberado.</p><button type="button" id="down">Baixar o launcher</button>' : '<div id="compra"><p class="nota">Carregando o preço…</p></div>'}
   <h3>Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
   <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
@@ -95,7 +97,14 @@ function launcher(cli) {
   async f => { await api("launcher", dados(f)); f.reset(); f.hidden = true; diz("Recebido! Avisaremos quando houver versão para o seu carro."); });
   liga("volta", voltar); liga("down", () => ir("downloads"));
   liga("outro", () => { document.getElementById("interesse").hidden = false; });
+  appTeste().catch(x => diz(x.message));
   if (!cli.launcher) compra().catch(x => { const c = document.getElementById("compra"); if (c) c.innerHTML = ""; diz(x.message); });
+}
+async function appTeste() {
+  const { arquivos } = await api("downloads");
+  const caixa = document.getElementById("teste");
+  if (!caixa) return;
+  caixa.innerHTML = arquivos.some(a => a.id === "teste") ? '<a class="acao" href="/api/downloads/teste">Baixar aplicativo grátis</a>' : '<p class="nota">O aplicativo de teste chega em breve.</p>';
 }
 const reais = c => "R$ " + (c / 100).toFixed(2).replace(".", ",");
 async function compra(cupom) {

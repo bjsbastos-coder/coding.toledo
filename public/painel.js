@@ -66,6 +66,15 @@ export async function painel(tela, api, sair) {
     catch (x) { situacao.textContent = x.message; } finally { enviar.disabled = false; }
   };
   tela.append(form);
+  const tf = el("form"), ta = el("input", null, { type: "file", name: "apk", accept: ".apk", required: true }),
+    tb = el("button", "Enviar app de teste"), ts = el("p", "", { className: "nota" });
+  tf.append(el("h2", "Launcher de teste (grátis)"), ta, el("input", null, { type: "hidden", name: "tipo", value: "teste" }), tb, ts);
+  tf.onsubmit = async e => {
+    e.preventDefault(); tb.disabled = true; ts.textContent = "Enviando…";
+    try { await api("admin/apk", new FormData(tf)); ts.textContent = "Aplicativo de teste publicado."; }
+    catch (x) { ts.textContent = x.message; } finally { tb.disabled = false; }
+  };
+  tela.append(tf);
   const atual = (await api("admin/versao-atual")).versao;
   const lf = el("form"), lv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.2.0", required: true, value: atual }),
     la = el("input", null, { type: "file", name: "apk", accept: ".apk" }), lb = el("button", "Publicar versão do launcher"), ls = el("p", "", { className: "nota" });

@@ -177,6 +177,7 @@ async function launcher(b, env, cli) {
 // Arquivos que o cliente logado pode baixar. Só estas chaves do bucket saem por aqui.
 const DOWNLOADS = {
   launcher: { chave: "CodingToledoLauncher.apk", arquivo: "CodingToledoLauncher.apk", nome: "Coding Toledo Launcher" },
+  teste: { chave: "apps/LauncherTeste.apk", arquivo: "CodingToledoLauncherTeste.apk", nome: "Launcher de teste (grátis)" },
   diagnostico: { chave: "apps/DiagnosticoCT.apk", arquivo: "DiagnosticoCT.apk", nome: "Diagnóstico CT" },
 };
 
@@ -416,9 +417,10 @@ async function api(req, env, url) {
   if (rota === "admin/apk") {
     if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
     if (+req.headers.get("Content-Length") > 60 * 1024 * 1024) return erro("Arquivo grande demais.", 413);
-    const a = (await req.formData()).get("apk");
+    const f = await req.formData(), a = f.get("apk");
+    const destino = DOWNLOADS[f.get("tipo") === "teste" ? "teste" : "diagnostico"].chave;
     if (!a || typeof a === "string" || !a.name.toLowerCase().endsWith(".apk") || (await a.slice(0, 2).text()) !== "PK") return erro("Escolha um arquivo .apk.");
-    await env.ARQUIVOS.put("apps/DiagnosticoCT.apk", a.stream());
+    await env.ARQUIVOS.put(destino, a.stream());
     return json({ ok: true });
   }
   if (rota === "pedido") {

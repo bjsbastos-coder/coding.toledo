@@ -11,3 +11,19 @@ button.link{background:none;color:#b01814;font-weight:600;text-decoration:underl
 .acao{display:block;margin:8px 0;padding:10px;text-align:center;border:2px solid #e8211d;color:#b01814;font-weight:700;text-decoration:none}
 dt{font-size:13px;color:#555;margin-top:8px}dd{margin:0;overflow-wrap:anywhere}p{overflow-wrap:anywhere}
 .alerta{padding:10px;border:2px solid #e8211d;font-weight:700}
+/* Área do launcher: mesmo visual da tela Garagem do tema Play. */
+body.tema-launcher{background:#0A0D14;color:#fff}
+.tema-launcher header{background:#0A0D14;border-bottom:1px solid #232C3F}.tema-launcher header p{color:#9AA5B8}
+.tema-launcher main{background:#0A0D14;margin-top:0}
+.tema-launcher h2{font-size:28px;font-style:normal;font-weight:600}
+.tema-launcher .nota{color:#9AA5B8}
+.tema-launcher .alerta{background:#141A27;border:1px solid #232C3F;border-radius:20px;padding:14px}
+.tema-launcher input{background:#141A27;border:1px solid #232C3F;border-radius:24px;color:#fff;padding:12px 16px}
+.tema-launcher button{background:#1F5BEA;border-radius:26px;padding:14px}
+.tema-launcher button.link{background:none;color:#8FB0FF}
+.tema-launcher .acao{background:#1A2130;border:1px solid #2A3345;border-radius:26px;color:#fff;padding:14px}
+.tema-launcher #aviso{background:#141A27;border-left-color:#1F5BEA}
+.carro{position:relative;margin:14px 0;padding:12px;text-align:center;background:#141A27;border:2px solid #1F5BEA;border-radius:20px}
+.carro:before{content:"";position:absolute;right:12px;top:12px;width:12px;height:12px;border-radius:6px;background:#1F5BEA}
+.carro img{display:block;width:100%;border-radius:12px}
+.carro strong{display:block;margin-top:8px;font-size:17px}.carro span{display:block;font-size:13px;color:#9AA5B8}

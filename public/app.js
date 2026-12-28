@@ -83,7 +83,8 @@ function menu(cli) {
   liga("down", () => ir("downloads"));
 }
 function launcher(cli) {
-  formulario(`<h2>Launcher multimídia</h2><p class="alerta">Funciona somente em central multimídia com Android.</p>
+  formulario(`<h2>Garagem do Launcher</h2><p class="nota">Funciona somente em central multimídia com Android.</p>
+  <div class="carro"><img src="/santafe.webp" alt="Hyundai Santa Fe branca"><strong>Hyundai Santa Fe</strong><span>2011 · 3.5 V6</span></div>
   ${cli.launcher ? '<p class="alerta">Seu launcher está liberado.</p><button type="button" id="down">Baixar o launcher</button>' : '<div id="compra"><p class="nota">Carregando o preço…</p></div>'}
   <h3>Diagnóstico CT</h3><p class="nota">Instale na sua multimídia. Ele envia para nós o relatório da central.</p>
   <a class="acao" href="/api/diagnostico">Baixar Diagnóstico CT</a>
@@ -161,10 +162,13 @@ async function abrir(mensagem) {
 }
 async function inicio() {
   diz();
+  document.body.className = "";
   const { cliente } = await api("eu");
   const onde = location.hash.slice(1);
   if (!cliente) return ({ cadastro: cadastrar, esqueci }[onde] || entrar)();
   if (!cliente.confirmado) return confirmar(cliente);
+  // As telas do launcher usam o visual da Garagem; o mapa continua no tema FuelTech.
+  if (onde === "downloads" || (onde === "launcher" && !cliente.dono)) document.body.className = "tema-launcher";
   if (onde === "downloads") return downloads().catch(x => diz(x.message));
   if (cliente.dono) return painel(tela, api, sair).catch(x => diz(x.message));
   ({ calibracao: cliente.calibracao ? pedido : menu, launcher }[onde] || menu)(cliente);

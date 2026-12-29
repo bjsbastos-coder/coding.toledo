@@ -12,5 +12,5 @@
   "r2_buckets": [{ "binding": "ARQUIVOS", "bucket_name": "coding-toledo-arquivos" }],
   "send_email": [{ "name": "EMAIL" }],
   "observability": { "enabled": true },
-  "vars": { "AVISO_EMAIL": "coding.toledo@gmail.com", "ADMIN_EMAIL": "coding.toledo@gmail.com", "REMETENTE": "nao-responda@codingtoledo.com.br", "MODO_TESTE": "0", "INFINITE_HANDLE": "silvia-jaerger", "PRECO": "9980", "PRECO_CUPOM": "4990" }
+  "vars": { "AVISO_EMAIL": "coding.toledo@gmail.com", "ADMIN_EMAIL": "coding.toledo@gmail.com", "REMETENTE": "nao-responda@codingtoledo.com.br", "MODO_TESTE": "0", "INFINITE_HANDLE": "silvia-jaerger", "PRECO": "9980", "PRECO_CUPOM": "4990", "TROCA_DIAS": "30" }
 }

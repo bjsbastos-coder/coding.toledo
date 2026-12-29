@@ -126,7 +126,7 @@ async function admin(req, env, url, rota) {
   }
   if (rota === "admin/versao-atual") {
     const o = await env.ARQUIVOS.head("CodingToledoLauncher.apk");
-    return json({ versao: o?.customMetadata?.versao || "" });
+    return json({ versao: o?.customMetadata?.versao || "", codigo: o?.customMetadata?.codigo || "" });
   }
   if (rota === "admin/clientes") {
     const clientes = (await env.DB.prepare("SELECT id,nome,email,whatsapp,calibracao,launcher FROM clientes WHERE confirmado=1 AND email<>? ORDER BY id DESC LIMIT 200").bind(env.ADMIN_EMAIL).all()).results;
@@ -263,7 +263,66 @@ async function doToken(env, t, tipo) {
 }
 const bearer = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.get("Authorization") || "")?.[1];
 
+// Licença do launcher pago: o servidor assina e o app só confere com a chave pública, sem internet.
+// O par nasce aqui na primeira vez e a parte privada nunca sai do banco.
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
+const b64url = b => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const RSA = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+async function chaveLicenca(env) {
+  const ler = () => env.DB.prepare("SELECT valor FROM config WHERE chave='licenca_rsa'").first("valor");
+  let v = await ler();
+  if (!v) {
+    const par = await crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ["sign", "verify"]);
+    const novo = { privada: b64(await crypto.subtle.exportKey("pkcs8", par.privateKey)), publica: b64(await crypto.subtle.exportKey("spki", par.publicKey)) };
+    await env.DB.prepare("INSERT OR IGNORE INTO config VALUES('licenca_rsa',?)").bind(JSON.stringify(novo)).run();
+    v = await ler();
+  }
+  return JSON.parse(v);
+}
+
+async function assinarLicenca(env, cliente, centralId) {
+  const { privada } = await chaveLicenca(env);
+  const k = await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(privada), c => c.charCodeAt(0)), RSA, false, ["sign"]);
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({ conta: String(cliente), centralId, emitido: agora(), validade: null, v: 1 })));
+  return payload + "." + b64url(await crypto.subtle.sign(RSA.name, k, new TextEncoder().encode(payload)));
+}
+
+// Mesma central em duas contas: algumas multimídias clonadas repetem o identificador. Só avisa.
+async function avisarRepetida(env, c, central) {
+  const outra = await env.DB.prepare("SELECT cliente FROM launcher_central WHERE central=? AND cliente<>? LIMIT 1").bind(central, c.id).first();
+  if (!outra) return;
+  try { await enviar(env, env.AVISO_EMAIL, "Mesma central em duas contas", `Contas ${outra.cliente} e ${c.id} (${c.email}) usam a mesma central: ${central}. Vale conferir.`); }
+  catch (e) { console.error("Aviso de central repetida não enviado", e.message); }
+}
+
+// Uma conta, uma central. Trocar: uma vez a cada TROCA_DIAS dias.
+async function licenciar(req, env, transferir) {
+  const c = await doToken(env, bearer(req), "launcher");
+  if (!c?.confirmado) return naoLauncher("Token inválido ou expirado.", 401);
+  if (!temLauncher(c, env)) return json({ ok: false, erro: "SEM_COMPRA" });
+  const b = await req.json().catch(() => null);
+  const centralId = String(b?.centralId ?? ""), central = centralId.toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(central)) return naoLauncher("centralId inválido.", 400);
+  const nova = await env.DB.prepare("INSERT OR IGNORE INTO launcher_central(cliente,central,criado) VALUES(?,?,?)").bind(c.id, central, agora()).run();
+  if (nova.meta.changes) await avisarRepetida(env, c, central);
+  else {
+    const atual = await env.DB.prepare("SELECT central,trocado FROM launcher_central WHERE cliente=?").bind(c.id).first();
+    if (atual.central !== central) {
+      if (!transferir) return json({ ok: false, erro: "OUTRA_CENTRAL" });
+      const prazo = (+env.TROCA_DIAS || 30) * 86400;
+      const r = await env.DB.prepare("UPDATE launcher_central SET central=?,trocado=? WHERE cliente=? AND central=? AND (trocado IS NULL OR trocado<=?)")
+        .bind(central, agora(), c.id, atual.central, agora() - prazo).run();
+      if (!r.meta.changes) return json({ ok: false, erro: "LIMITE_TROCA", disponivelEm: atual.trocado + prazo });
+      await env.DB.prepare("INSERT INTO launcher_trocas(cliente,de,para,quando) VALUES(?,?,?,?)").bind(c.id, atual.central, central, agora()).run();
+      await avisarRepetida(env, c, central);
+    }
+  }
+  return json({ ok: true, licenca: await assinarLicenca(env, c.id, centralId), conta: String(c.id), validade: null });
+}
+
 async function apiLauncher(req, env, url, rota) {
+  if (rota === "launcher/ativar" || rota === "launcher/transferir")
+    return req.method === "POST" ? licenciar(req, env, rota === "launcher/transferir") : naoLauncher("metodo", 405);
   if (rota === "launcher/login") {
     if (req.method !== "POST") return naoLauncher("metodo", 405);
     const b = await req.json().catch(() => null);
@@ -279,15 +338,16 @@ async function apiLauncher(req, env, url, rota) {
     return json({ ok: true, token: await criarToken(env, c.id, "launcher", 365 * 86400) });
   }
   if (req.method !== "GET") return naoLauncher("metodo", 405);
+  if (rota === "launcher/chave") return json({ ok: true, publica: (await chaveLicenca(env)).publica, algoritmo: "SHA256withRSA" });
   if (rota === "launcher/versao") {
     const c = await doToken(env, bearer(req), "launcher");
     if (!c?.confirmado) return naoLauncher("Token inválido ou expirado.", 401);
     if (!temLauncher(c, env)) return naoLauncher(SEM_LAUNCHER, 403);
     const o = await env.ARQUIVOS.head(APK_LAUNCHER);
-    const versao = o?.customMetadata?.versao;
-    if (!versao) return naoLauncher("Versão ainda não publicada.", 404);
+    const versao = o?.customMetadata?.versao, versaoCode = +o?.customMetadata?.codigo;
+    if (!versao || !versaoCode) return naoLauncher("Versão ainda não publicada.", 404);
     const t = await criarToken(env, c.id, "baixar", 3600);
-    return json({ ok: true, versao, tamanho: o.size, url: `${url.origin}/api/launcher/apk?t=${t}` });
+    return json({ ok: true, versaoCode, versaoNome: versao, versao, tamanho: o.size, url: `${url.origin}/api/launcher/apk?t=${t}` });
   }
   if (rota === "launcher/apk") {
     const c = (await doToken(env, url.searchParams.get("t"), "baixar")) || (await doToken(env, bearer(req), "launcher"));
@@ -392,8 +452,9 @@ async function api(req, env, url) {
   if (rota === "admin/launcher-versao") {
     if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
     if (+req.headers.get("Content-Length") > 90 * 1024 * 1024) return erro("Arquivo grande demais.", 413);
-    const f = await req.formData(), a = f.get("apk"), versao = texto(f.get("versao"), 20);
+    const f = await req.formData(), a = f.get("apk"), versao = texto(f.get("versao"), 20), codigo = texto(f.get("codigo"), 10);
     if (!/^\d+(\.\d+){0,3}$/.test(versao)) return erro("Informe a versão no formato 1.2.0.");
+    if (!/^[1-9]\d{0,8}$/.test(codigo)) return erro("Informe o versionCode (só números, ex.: 10007).");
     let corpo;
     if (a && typeof a !== "string" && a.size) {
       if (!a.name.toLowerCase().endsWith(".apk") || (await a.slice(0, 2).text()) !== "PK") return erro("Escolha um arquivo .apk.");
@@ -403,7 +464,7 @@ async function api(req, env, url) {
       corpo = (await env.ARQUIVOS.get(APK_LAUNCHER))?.body;
       if (!corpo) return erro("Escolha o arquivo do launcher.", 404);
     }
-    await env.ARQUIVOS.put(APK_LAUNCHER, corpo, { customMetadata: { versao } });
+    await env.ARQUIVOS.put(APK_LAUNCHER, corpo, { customMetadata: { versao, codigo } });
     return json({ ok: true });
   }
   if (rota === "admin/acesso") {

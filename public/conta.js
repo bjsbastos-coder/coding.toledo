@@ -184,12 +184,14 @@
         }
       });
       tela2.append(tf);
-      const atual = (yield api2("admin/versao-atual")).versao;
-      const lf = el("form"), lv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.2.0", required: true, value: atual }), la = el("input", null, { type: "file", name: "apk", accept: ".apk" }), lb = el("button", "Publicar versão do launcher"), ls = el("p", "", { className: "nota" });
+      const { versao: atual, codigo } = yield api2("admin/versao-atual");
+      const lf = el("form"), lc = el("input", null, { type: "text", name: "codigo", inputMode: "numeric", placeholder: "Ex.: 10007", required: true, value: codigo }), lv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.6", required: true, value: atual }), la = el("input", null, { type: "file", name: "apk", accept: ".apk" }), lb = el("button", "Publicar versão do launcher"), ls = el("p", "", { className: "nota" });
       lf.append(
         el("h2", "Launcher: versão"),
-        el("p", atual ? `Versão publicada: ${atual}` : "Nenhuma versão informada ainda.", { className: "nota" }),
-        el("label", "Versão"),
+        el("p", codigo ? `Versão publicada: ${atual} (versionCode ${codigo})` : "Nenhuma versão informada ainda.", { className: "nota" }),
+        el("label", "versionCode (controla a atualização)"),
+        lc,
+        el("label", "Nome da versão"),
         lv,
         el("label", "APK novo (deixe vazio para só marcar a versão do atual)"),
         la,

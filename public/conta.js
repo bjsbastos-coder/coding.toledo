@@ -184,10 +184,10 @@
         }
       });
       tela2.append(tf);
-      const { versao: atual, codigo } = yield api2("admin/versao-atual");
+      const { versao: atual, codigo, completo } = yield api2("admin/versao-atual");
       const lf = el("form"), lc = el("input", null, { type: "text", name: "codigo", inputMode: "numeric", placeholder: "Ex.: 10007", required: true, value: codigo }), lv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.6", required: true, value: atual }), la = el("input", null, { type: "file", name: "apk", accept: ".apk" }), lb = el("button", "Publicar versão do launcher"), ls = el("p", "", { className: "nota" });
       lf.append(
-        el("h2", "Launcher: versão"),
+        el("h2", "Launcher à venda (Santa Fe)"),
         el("p", codigo ? `Versão publicada: ${atual} (versionCode ${codigo})` : "Nenhuma versão informada ainda.", { className: "nota" }),
         el("label", "versionCode (controla a atualização)"),
         lc,
@@ -211,6 +211,32 @@
         }
       });
       tela2.append(lf);
+      const cf = el("form"), cv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.29", required: true, value: completo }), ca = el("input", null, { type: "file", name: "apk", accept: ".apk", required: true }), cb = el("button", "Enviar launcher completo"), cs = el("p", "", { className: "nota" });
+      cf.append(
+        el("h2", "Launcher completo (só seu)"),
+        el("p", completo ? `Versão guardada: ${completo}` : "Nenhum arquivo enviado ainda.", { className: "nota" }),
+        el("label", "Versão"),
+        cv,
+        el("label", "Arquivo APK"),
+        ca,
+        el("input", null, { type: "hidden", name: "tipo", value: "completo" }),
+        cb,
+        cs
+      );
+      cf.onsubmit = (e) => __async(this, null, function* () {
+        e.preventDefault();
+        cb.disabled = true;
+        cs.textContent = "Enviando…";
+        try {
+          yield api2("admin/launcher-versao", new FormData(cf));
+          yield painel(tela2, api2, sair2);
+        } catch (x) {
+          cs.textContent = x.message;
+          cb.disabled = false;
+        }
+      });
+      tela2.append(cf);
+      if (completo) tela2.append(el("a", "Baixar o launcher completo", { href: "/api/downloads/completo", className: "acao" }));
       const atualizar = el("button", "Atualizar"), saida = el("button", "Sair", { className: "link" });
       atualizar.onclick = () => painel(tela2, api2, sair2);
       saida.onclick = sair2;

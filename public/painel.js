@@ -75,10 +75,10 @@ export async function painel(tela, api, sair) {
     catch (x) { ts.textContent = x.message; } finally { tb.disabled = false; }
   };
   tela.append(tf);
-  const { versao: atual, codigo } = await api("admin/versao-atual");
+  const { versao: atual, codigo, completo } = await api("admin/versao-atual");
   const lf = el("form"), lc = el("input", null, { type: "text", name: "codigo", inputMode: "numeric", placeholder: "Ex.: 10007", required: true, value: codigo }), lv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.6", required: true, value: atual }),
     la = el("input", null, { type: "file", name: "apk", accept: ".apk" }), lb = el("button", "Publicar versão do launcher"), ls = el("p", "", { className: "nota" });
-  lf.append(el("h2", "Launcher: versão"), el("p", codigo ? `Versão publicada: ${atual} (versionCode ${codigo})` : "Nenhuma versão informada ainda.", { className: "nota" }),
+  lf.append(el("h2", "Launcher à venda (Santa Fe)"), el("p", codigo ? `Versão publicada: ${atual} (versionCode ${codigo})` : "Nenhuma versão informada ainda.", { className: "nota" }),
     el("label", "versionCode (controla a atualização)"), lc, el("label", "Nome da versão"), lv, el("label", "APK novo (deixe vazio para só marcar a versão do atual)"), la, lb, ls);
   lf.onsubmit = async e => {
     e.preventDefault(); lb.disabled = true; ls.textContent = "Enviando…";
@@ -86,6 +86,17 @@ export async function painel(tela, api, sair) {
     catch (x) { ls.textContent = x.message; lb.disabled = false; }
   };
   tela.append(lf);
+  const cf = el("form"), cv = el("input", null, { type: "text", name: "versao", placeholder: "Ex.: 1.29", required: true, value: completo }),
+    ca = el("input", null, { type: "file", name: "apk", accept: ".apk", required: true }), cb = el("button", "Enviar launcher completo"), cs = el("p", "", { className: "nota" });
+  cf.append(el("h2", "Launcher completo (só seu)"), el("p", completo ? `Versão guardada: ${completo}` : "Nenhum arquivo enviado ainda.", { className: "nota" }),
+    el("label", "Versão"), cv, el("label", "Arquivo APK"), ca, el("input", null, { type: "hidden", name: "tipo", value: "completo" }), cb, cs);
+  cf.onsubmit = async e => {
+    e.preventDefault(); cb.disabled = true; cs.textContent = "Enviando…";
+    try { await api("admin/launcher-versao", new FormData(cf)); await painel(tela, api, sair); }
+    catch (x) { cs.textContent = x.message; cb.disabled = false; }
+  };
+  tela.append(cf);
+  if (completo) tela.append(el("a", "Baixar o launcher completo", { href: "/api/downloads/completo", className: "acao" }));
   const atualizar = el("button", "Atualizar"), saida = el("button", "Sair", { className: "link" });
   atualizar.onclick = () => painel(tela, api, sair); saida.onclick = sair;
   tela.append(el("a", "Página de downloads", { href: "/conta?area=downloads", className: "acao" }), atualizar, saida);

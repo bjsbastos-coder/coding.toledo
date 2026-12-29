@@ -126,7 +126,8 @@ async function admin(req, env, url, rota) {
   }
   if (rota === "admin/versao-atual") {
     const o = await env.ARQUIVOS.head("CodingToledoLauncher.apk");
-    return json({ versao: o?.customMetadata?.versao || "", codigo: o?.customMetadata?.codigo || "" });
+    const inteiro = await env.ARQUIVOS.head(DOWNLOADS.completo.chave);
+    return json({ versao: o?.customMetadata?.versao || "", codigo: o?.customMetadata?.codigo || "", completo: inteiro?.customMetadata?.versao || "" });
   }
   if (rota === "admin/clientes") {
     const clientes = (await env.DB.prepare("SELECT id,nome,email,whatsapp,calibracao,launcher FROM clientes WHERE confirmado=1 AND email<>? ORDER BY id DESC LIMIT 200").bind(env.ADMIN_EMAIL).all()).results;
@@ -177,6 +178,7 @@ async function launcher(b, env, cli) {
 // Arquivos que o cliente logado pode baixar. Só estas chaves do bucket saem por aqui.
 const DOWNLOADS = {
   launcher: { chave: "CodingToledoLauncher.apk", arquivo: "CodingToledoLauncher.apk", nome: "Coding Toledo Launcher" },
+  completo: { chave: "apps/LauncherCompleto.apk", arquivo: "CodingToledoLauncherCompleto.apk", nome: "Launcher completo (só o dono)" },
   teste: { chave: "apps/LauncherTeste.apk", arquivo: "CodingToledoLauncherTeste.apk", nome: "Launcher de teste (grátis)" },
   diagnostico: { chave: "apps/DiagnosticoCT.apk", arquivo: "DiagnosticoCT.apk", nome: "Diagnóstico CT" },
 };
@@ -187,7 +189,7 @@ async function baixar(req, env, id) {
   if (!c.confirmado) return erro("Confirme seu e-mail antes de baixar.", 403);
   if (!id) {
     const liberado = temLauncher(c, env);
-    const lista = await Promise.all(Object.entries(DOWNLOADS).filter(([id]) => id !== "launcher" || liberado).map(async ([id, d]) => {
+    const lista = await Promise.all(Object.entries(DOWNLOADS).filter(([id]) => (id !== "launcher" || liberado) && (id !== "completo" || ehDono(c, env))).map(async ([id, d]) => {
       const o = await env.ARQUIVOS.head(d.chave);
       return o && { id, nome: d.nome, tamanho: o.size };
     }));
@@ -195,6 +197,7 @@ async function baixar(req, env, id) {
   }
   if (!Object.hasOwn(DOWNLOADS, id)) return erro("Não encontrado.", 404);
   if (id === "launcher" && !temLauncher(c, env)) return erro(SEM_LAUNCHER, 403);
+  if (id === "completo" && !ehDono(c, env)) return erro("Acesso restrito.", 403);
   const d = DOWNLOADS[id];
   const obj = await env.ARQUIVOS.get(d.chave);
   if (!obj) return erro("Aplicativo ainda não disponível.", 404);
@@ -255,6 +258,8 @@ const SEM_LAUNCHER = "Seu launcher ainda não foi liberado. Fale com a Coding To
 
 // Login e atualização do launcher instalado na multimídia. Não é navegador: não manda Origin nem cookie.
 const APK_LAUNCHER = "CodingToledoLauncher.apk";
+// O dono atualiza o launcher completo dele; os clientes, o que está à venda.
+const apkDe = async (env, c) => (ehDono(c, env) && (await env.ARQUIVOS.head(DOWNLOADS.completo.chave)) ? DOWNLOADS.completo.chave : APK_LAUNCHER);
 const naoLauncher = (erroTxt, status) => json({ ok: false, erro: erroTxt }, status);
 async function doToken(env, t, tipo) {
   if (!t) return null;
@@ -343,17 +348,17 @@ async function apiLauncher(req, env, url, rota) {
     const c = await doToken(env, bearer(req), "launcher");
     if (!c?.confirmado) return naoLauncher("Token inválido ou expirado.", 401);
     if (!temLauncher(c, env)) return naoLauncher(SEM_LAUNCHER, 403);
-    const o = await env.ARQUIVOS.head(APK_LAUNCHER);
+    const chave = await apkDe(env, c), o = await env.ARQUIVOS.head(chave);
     const versao = o?.customMetadata?.versao, versaoCode = +o?.customMetadata?.codigo;
-    if (!versao || !versaoCode) return naoLauncher("Versão ainda não publicada.", 404);
+    if (!versao || (!versaoCode && chave === APK_LAUNCHER)) return naoLauncher("Versão ainda não publicada.", 404);
     const t = await criarToken(env, c.id, "baixar", 3600);
-    return json({ ok: true, versaoCode, versaoNome: versao, versao, tamanho: o.size, url: `${url.origin}/api/launcher/apk?t=${t}` });
+    return json({ ok: true, ...(versaoCode && { versaoCode }), versaoNome: versao, versao, tamanho: o.size, url: `${url.origin}/api/launcher/apk?t=${t}` });
   }
   if (rota === "launcher/apk") {
     const c = (await doToken(env, url.searchParams.get("t"), "baixar")) || (await doToken(env, bearer(req), "launcher"));
     if (!c?.confirmado) return naoLauncher("Link inválido ou expirado.", 401);
     if (!temLauncher(c, env)) return naoLauncher(SEM_LAUNCHER, 403);
-    const obj = await env.ARQUIVOS.get(APK_LAUNCHER);
+    const obj = await env.ARQUIVOS.get(await apkDe(env, c));
     if (!obj) return naoLauncher("Arquivo não encontrado.", 404);
     return new Response(obj.body, { headers: { "Content-Type": "application/vnd.android.package-archive", "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store", "Content-Length": String(obj.size), "Content-Disposition": `attachment; filename="${APK_LAUNCHER}"` } });
@@ -453,18 +458,19 @@ async function api(req, env, url) {
     if (!ehDono(await quem(req, env), env)) return erro("Acesso restrito.", 403);
     if (+req.headers.get("Content-Length") > 90 * 1024 * 1024) return erro("Arquivo grande demais.", 413);
     const f = await req.formData(), a = f.get("apk"), versao = texto(f.get("versao"), 20), codigo = texto(f.get("codigo"), 10);
+    const completo = f.get("tipo") === "completo", destino = completo ? DOWNLOADS.completo.chave : APK_LAUNCHER;
     if (!/^\d+(\.\d+){0,3}$/.test(versao)) return erro("Informe a versão no formato 1.2.0.");
-    if (!/^[1-9]\d{0,8}$/.test(codigo)) return erro("Informe o versionCode (só números, ex.: 10007).");
+    if ((codigo || !completo) && !/^[1-9]\d{0,8}$/.test(codigo)) return erro("Informe o versionCode (só números, ex.: 10007).");
     let corpo;
     if (a && typeof a !== "string" && a.size) {
       if (!a.name.toLowerCase().endsWith(".apk") || (await a.slice(0, 2).text()) !== "PK") return erro("Escolha um arquivo .apk.");
       corpo = a.stream();
     } else {
       // Sem arquivo novo: só marca a versão do que já está guardado.
-      corpo = (await env.ARQUIVOS.get(APK_LAUNCHER))?.body;
+      corpo = (await env.ARQUIVOS.get(destino))?.body;
       if (!corpo) return erro("Escolha o arquivo do launcher.", 404);
     }
-    await env.ARQUIVOS.put(APK_LAUNCHER, corpo, { customMetadata: { versao, codigo } });
+    await env.ARQUIVOS.put(destino, corpo, { customMetadata: { versao, codigo } });
     return json({ ok: true });
   }
   if (rota === "admin/acesso") {

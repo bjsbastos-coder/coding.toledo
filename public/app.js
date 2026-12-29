@@ -112,7 +112,7 @@ async function compra(cupom) {
   const caixa = document.getElementById("compra");
   if (!caixa) return;
   if (!o.disponivel) { caixa.innerHTML = '<p class="nota">A compra pelo site estará disponível em breve.</p>'; return; }
-  caixa.innerHTML = `<h3>Comprar o launcher</h3><p>Launcher Santa Fe com leitura OBD2. Atualizações desta versão incluídas. Automação com ESP32 vendida à parte.</p>
+  caixa.innerHTML = `<h3>Comprar o launcher</h3><p>Launcher Santa Fe com leitura OBD2. Atualizações desta versão incluídas. Automação com ESP32 vendida à parte.</p><p class="nota">Por enquanto, a atualização é manual: baixe a versão nova no site e instale por cima.</p>
   <p class="alerta">${reais(o.valor)} no Pix${o.comCupom ? " (cupom aplicado)" : ""}. No cartão, há acréscimo da taxa.</p>
   <label>Cupom (opcional)<input id="cupom" autocapitalize="characters"></label><button type="button" class="link" id="aplicar">Aplicar cupom</button>
   <button type="button" id="pagar">Comprar</button>`;
